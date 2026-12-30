@@ -28,8 +28,8 @@ While a forked branch is active, the player MUST be able to play real interactiv
 - **WHEN** the player clicks **Undo** inside a fork
 - **THEN** only moves within the active fork are undone without erasing moves on the mainline or sibling forks
 
-### Requirement: Switching and deleting branches in the Move History UI
-The Play tab Move History MUST display the mainline and all forked branches clearly and allow one-click switching between any branch and the mainline, incrementing `generation`, resetting active LLM chat context, and persisting a branch-switch divider in `chat_messages`. Deleting a sandbox fork MUST remove it (and cascade-delete any plans anchored inside that fork) without affecting the mainline or other forks.
+### Requirement: Switching and deleting branches in the Top Move Strip UI
+Per `openspec/ui-design.md`, clicking any move in the horizontal Top Move Strip MUST preview that ply and open the anchored **Move & Fork Popover** offering **Fork from here** (with optional label) plus clickable pills for existing forks at that ply. While inside a fork, the Top Move Strip MUST render the single-row **Forked Breadcrumb** (muted mainline prefix → active fork chip/switcher + **Return to Mainline** → post-fork moves) alongside an unmistakable indigo `"SANDBOX FORK — NOT MAIN GAME"` banner, incrementing `generation`, resetting active LLM chat context, and persisting a branch-switch divider in `chat_messages` on every branch switch. Deleting a sandbox fork MUST remove it (and cascade-delete any plans anchored inside that fork) without affecting the mainline or other forks.
 
 #### Scenario: Switching from a fork back to the mainline
 - **WHEN** the player clicks **Return to Mainline** while viewing fork A

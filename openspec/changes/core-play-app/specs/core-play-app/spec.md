@@ -44,7 +44,7 @@ On startup, `ChessCoachSession` MUST automatically resume the latest `active` ga
 - **THEN** the session loads that game cleanly, increments `generation`, and returns its full state
 
 ### Requirement: Valid PGN export and Inertia + React + TypeScript SVG board
-The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `corentings/chess/v3`. The React + TypeScript Play UI MUST render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default while keeping all chess rules on the Go backend.
+The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `corentings/chess/v3`. The React + TypeScript Play UI MUST follow `openspec/ui-design.md` (2-column Board-left + Coach-right workspace, horizontal Past Moves strip across the top with click-to-preview, Dark Slate Studio + Warm Walnut/Cream theme, toggleable Eval Bar OFF by default, captured pieces & material delta, keyboard shortcuts, and muteable Web Audio cues) and render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default while keeping all chess rules on the Go backend.
 
 #### Scenario: Exporting PGN for a played game
 - **WHEN** the player requests `GET /api/pgn` or clicks Copy/Download PGN

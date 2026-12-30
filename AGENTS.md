@@ -10,12 +10,12 @@ Greenfield single-user local interactive chess teacher and adaptive coaching web
 - **Chess Core & Engine**: `github.com/corentings/chess/v3` (MIT) + Stockfish UCI over Go `os/exec` pipes.
 - **LLM Layer**: Laravel Go AI SDK (`go.laravel.com/ai`) wrapped behind our `CoachLLM` interface (supporting Ollama, OpenAI / OpenAI-compatible + reasoning models, and Anthropic + opt-in extended thinking).
 - **Frontend**: Inertia + React + TypeScript + Tailwind CSS + Vite, tested with Vitest + React Testing Library + `tsc --noEmit`.
-- **Specifications**: All architecture, contracts, scenarios, and phase checklists live under `openspec/` (`openspec/config.yaml` and `openspec/changes/<phase>/`).
+- **Specifications**: All architecture, contracts, scenarios, and phase checklists live under `openspec/` (`openspec/config.yaml`, `openspec/ui-design.md`, and `openspec/changes/<phase>/`).
 
 ## Workflow Rules
 
 1. **Work strictly one OpenSpec phase at a time**, following the dependency order in `openspec/config.yaml` (`Phase 0` through `Phase 10`).
-2. **Read the phase's full spec before coding**: read `proposal.md`, `design.md`, `tasks.md`, and every file under `specs/*/spec.md` for the active phase.
+2. **Read the phase's full spec before coding**: read `proposal.md`, `design.md`, `tasks.md`, every file under `specs/*/spec.md` for the active phase, and `openspec/ui-design.md` for any phase touching the React UI (Phases 4–10).
 3. **Stop after each phase for interactive verification**: complete all tasks and tests for that phase, run the full verification suite, and stop for user review before starting the next phase.
 4. **Check bundled Laravel Go docs**: Laravel Go is in beta. Before writing Laravel Go routing, SQLite migration/model, Inertia, or `go.laravel.com/ai` code, inspect the version-matched docs bundled inside the installed Go module cache instead of guessing API signatures from memory.
 5. **Keep changes small, idiomatic, and modular**: avoid speculative abstractions not needed by the current phase.

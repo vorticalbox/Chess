@@ -48,7 +48,7 @@ This is Phase 8 of the greenfield Go + Laravel Go chess teaching system. From Ph
   - `highlight_squares` and `draw_arrows` apply **immediately** to the annotation overlay and board squares.
   - `show_line` **auto-animates once** on the preview board using piece-glide animation (cancellable immediately if the user clicks the board or starts planning/moving, returning to the active position afterward) AND renders persistent clickable step / **"Replay on board"** controls inside the chat message.
   - `open_fork` renders a one-click **"Try this fork: <label>"** action button inside the chat message wired to `POST /api/branch/fork` (never switching branches behind the user's back).
-- The move history panel gains a compact branch selector bar (`Mainline` + fork pills with delete `×`) and a **"Fork from here"** button on any move.
+- Per `openspec/ui-design.md`, the horizontal Top Move Strip marks plies with existing forks (`⑂`), clicking any move previews that ply and opens an anchored **Move & Fork Popover** (**Fork from here** with optional label, clickable existing forks at that ply with delete `×`, saved plans at that ply, and **Back to live**), and entering a fork switches the strip into the single-row **Forked Breadcrumb** view (muted mainline prefix → `⑂ Fork: <label>` chip + switcher + **Return to Mainline** → post-fork moves) paired with an indigo `"SANDBOX FORK — NOT MAIN GAME"` board banner.
 
 ## Risks / Trade-offs
 
