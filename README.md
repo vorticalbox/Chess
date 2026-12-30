@@ -30,5 +30,6 @@ All specifications live under `openspec/` (`openspec/config.yaml` and `openspec/
 | **8** | `game-forking-and-coach-ui-tools` | Playable Move History tree (**Fork from here**) + validated visual board tools (`highlight_squares`, `draw_arrows`, `show_line`, `open_fork`) |
 | **9** | `chess-fundamentals-onboarding` | 11-lesson White-to-move interactive fundamentals curriculum (animated En Passant, promotion picker, optional skip skill-band picker) |
 | **10** | `adaptive-skill-coaching` | Deterministic Elo/RD skill estimation (completed games), 600–2400+ dynamic Stockfish stretch ladder, and personalized Learner Focus Profile |
+| **11** | `post-game-key-moments-review` | Post-game Socratic walkthrough of up to 3 turning points from completed games (retry on board, Hint, Reveal + Show me, Fork from here) |
 
 See `AGENTS.md` for coding agent and verification rules.

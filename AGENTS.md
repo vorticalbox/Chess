@@ -14,8 +14,8 @@ Greenfield single-user local interactive chess teacher and adaptive coaching web
 
 ## Workflow Rules
 
-1. **Work strictly one OpenSpec phase at a time**, following the dependency order in `openspec/config.yaml` (`Phase 0` through `Phase 10`).
-2. **Read the phase's full spec before coding**: read `proposal.md`, `design.md`, `tasks.md`, every file under `specs/*/spec.md` for the active phase, and `openspec/ui-design.md` for any phase touching the React UI (Phases 4–10).
+1. **Work strictly one OpenSpec phase at a time**, following the dependency order in `openspec/config.yaml` (`Phase 0` through `Phase 11`).
+2. **Read the phase's full spec before coding**: read `proposal.md`, `design.md`, `tasks.md`, every file under `specs/*/spec.md` for the active phase, and `openspec/ui-design.md` for any phase touching the React UI (Phases 4–11).
 3. **Stop after each phase for interactive verification**: complete all tasks and tests for that phase, run the full verification suite, and stop for user review before starting the next phase.
 4. **Check bundled Laravel Go docs**: Laravel Go is in beta. Before writing Laravel Go routing, SQLite migration/model, Inertia, or `go.laravel.com/ai` code, inspect the version-matched docs bundled inside the installed Go module cache instead of guessing API signatures from memory.
 5. **Keep changes small, idiomatic, and modular**: avoid speculative abstractions not needed by the current phase.
