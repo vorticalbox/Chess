@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"time"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -13,6 +15,7 @@ import (
 	"github.com/vorticalbox/chess/database/migrations"
 	"github.com/vorticalbox/chess/database/schema"
 	"github.com/vorticalbox/chess/database/seeders"
+	"github.com/vorticalbox/chess/internal/shutdown"
 	"github.com/vorticalbox/chess/jobs"
 	"github.com/vorticalbox/chess/listeners"
 	"github.com/vorticalbox/chess/models"
@@ -50,6 +53,21 @@ func Options() laravel.Options {
 		Jobs:      jobs.All,
 
 		Services: laravel.BuildServices(services.New),
+
+		// laravel.Run already stops the HTTP server on SIGINT/SIGTERM.
+		// This tick is the documented shutdown hook: it runs once after
+		// in-flight work finishes so Phase 1 can close engines and stores.
+		// Every is long because Tick.Run also fires on the interval; closing
+		// live resources on a timer would tear down a still-serving process.
+		Ticks: []laravel.Tick{
+			{
+				Name:          "close-runtime-resources",
+				Every:         365 * 24 * time.Hour,
+				When:          func(host laravel.Host) bool { return host.IsServer() },
+				Run:           shutdown.CloseAll,
+				RunOnShutdown: true,
+			},
+		},
 	}
 }
 

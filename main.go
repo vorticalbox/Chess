@@ -7,5 +7,7 @@ import (
 )
 
 func main() {
+	// laravel.Run serves until SIGINT/SIGTERM, then waits for in-flight
+	// work and RunOnShutdown ticks (see bootstrap.Options).
 	laravel.Run(bootstrap.Options())
 }
