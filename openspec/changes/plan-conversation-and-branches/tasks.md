@@ -13,7 +13,7 @@
 ## 3. Play Tab Chat UI and Saved Branch Reopener
 
 - [ ] 3.1 Add the side-by-side React + TypeScript chat box (scrollable message log, text input, send control, and explicit reveal-answer helper) to the Play UI wired to `POST /api/plan/chat`, displaying plain fallback indicators on fallback replies, restoring persisted chat history + dividers on reload/load, and never allowing chat replies to mutate the live board. Verify with frontend TypeScript tests.
-- [ ] 3.2 Render saved plan branch badges/entries alongside the Play move history so clicking any saved plan reopens its note, move-by-move verdict, and preview/**Show me** replay starting from its anchored position without touching the live game. Verify with frontend TypeScript tests.
+- [ ] 3.2 Mark plies with saved plan branches on the horizontal Top Move Strip and list them inside the clicked move's popover per `openspec/ui-design.md` so clicking any saved plan reopens its note, move-by-move verdict, and preview/**Show me** replay starting from its anchored position without touching the live game. Verify with frontend TypeScript tests.
 
 ## 4. Documentation and Phase 7 Verification
 

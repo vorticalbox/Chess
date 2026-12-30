@@ -18,7 +18,7 @@ Whenever a plan is checked via `POST /api/plan/check`, the session MUST persist 
 - **THEN** plans anchored beyond the current branch ply are removed cleanly while plans at or before the current ply remain valid; starting a **New Game** starts a fresh game row with an empty plan list without deleting earlier games' saved plans in SQLite
 
 ### Requirement: Reopening a saved plan branch in the UI
-The Play tab MUST list saved plan branches alongside the move history (anchored to their starting position) so the player can click any saved plan to reopen its verdict, inspect its note, and replay its moves or **Show me** refutation on the preview board without mutating the live game.
+The Play tab MUST mark plies with saved plan branches on the horizontal Top Move Strip (and list them inside the clicked move's popover per `openspec/ui-design.md`) so the player can click any saved plan to reopen its verdict, inspect its note, and replay its moves or **Show me** refutation on the preview board without mutating the live game.
 
 #### Scenario: Reopening an earlier plan branch
 - **WHEN** the player clicks a saved plan branch from move 11 later in the game

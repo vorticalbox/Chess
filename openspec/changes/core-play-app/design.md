@@ -37,6 +37,10 @@ This is Phase 4 of the greenfield Go + Laravel Go chess teaching system. It inte
   - Otherwise, if at least 20 plies (10 full moves) have been played, evaluates the board via `analysis.EvaluateBoard(ctx, pos, ...)`: if `|cp| <= 50` (and no forced mate), accepts as mutual agreement (`termination = "draw_agreement"`, `result = "1/2-1/2"`); otherwise declines politely (`accepted: false`, keeping the game active).
 
 ### 4. Inertia + React + TypeScript + Tailwind Play UI
+- Follow `openspec/ui-design.md` for layout, visual aesthetic, and ergonomics:
+  - **Layout**: Compact header bar, **horizontal Past Moves strip across the top** (click any move to preview that ply non-destructively via `previewState`), and a **2-column workspace** below with the large SVG Board Zone on the left and the Coach & Chat Rail on the right.
+  - **Theme**: Dark Slate Studio (`slate-950` / `slate-900`) + Warm Walnut/Cream SVG board (`#8b6344` / `#eddcc4`).
+  - **Ergonomics**: Eval bar OFF by default (toggleable in header), captured pieces & material delta strips above/below the board, keyboard shortcuts (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`Esc`, disabled inside text inputs), and muteable synthesized Web Audio move/capture/check cues.
 - Initial page render uses `inertia.Render` to pass typed session props directly to the React Play page, while high-frequency board moves, planning steps, and async coaching requests call typed JSON endpoints validated with `generation`.
 - Reusable `<ChessBoard>` React component renders crisp inline SVG Staunton-style pieces, supports click-to-move, drag-and-drop, orientation flip, piece-glide transitions, check highlights, a non-destructive `previewState` (`{ fen, lastMove, checkSquare, label }`), and an overlay slot ready for Phase 8's SVG annotation arrows/highlights.
 - Promotion picker modal displays Queen / Rook / Bishop / Knight choices when a move matches promotion entries in `legal_moves`, submitting the 5-character UCI string (e.g. `e7e8q`).

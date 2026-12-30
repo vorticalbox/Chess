@@ -13,7 +13,7 @@
 
 ## 3. Play Tab Move Tree UI and Board Annotation Overlay
 
-- [ ] 3.1 Update the React + TypeScript Play tab Move History UI to render mainline and fork branch pills, add **Fork from here** on any move, support switching between mainline and forks, and allow deleting sandbox forks. Verify with frontend TypeScript tests.
+- [ ] 3.1 Update the React + TypeScript horizontal Top Move Strip per `openspec/ui-design.md`: mark plies with forks (`⑂`), open the anchored **Move & Fork Popover** when clicking any move (**Fork from here** with optional label, existing fork pills with delete `×`, saved plans at that ply, **Back to live**), and render the single-row **Forked Move Strip Breadcrumb** (muted mainline prefix → active fork chip/switcher + **Return to Mainline** → post-fork moves) with the indigo `"SANDBOX FORK — NOT MAIN GAME"` banner when inside a fork. Verify with frontend TypeScript tests.
 - [ ] 3.2 Add the SVG annotation overlay and square-highlight styling on `<ChessBoard>` to auto-render `highlight_squares` and `draw_arrows` (respecting board flip, auto-clearing on move/branch change + manual clear), auto-animate `show_line` once on arrival (cancellable on any user interaction, with persistent step/replay controls in the message), and render click-to-open **"Try this fork"** buttons for `open_fork` wired to `POST /api/branch/fork`. Verify with frontend TypeScript tests.
 
 ## 4. Documentation and Phase 8 Verification

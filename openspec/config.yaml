@@ -16,6 +16,7 @@ context: |
   9. chess-fundamentals-onboarding — Guided White-to-move interactive piece-movement and rules lessons (animated en passant setup, promotion picker, optional starting skill band picker when skipping) leading smoothly into a first game on lowest Stockfish.
   10. adaptive-skill-coaching — Deterministic learner skill estimation from SQLite metrics (updated on checkmate/draw/resign), dynamic Stockfish opponent tuning slightly above the user's level (600-2400+ via OpponentEngine), and personalized Socratic coaching focus.
   Constraints:
+  - Follow openspec/ui-design.md as the canonical UI/UX layout, visual theme, ergonomics, and Top-Move-Strip Fork interaction specification across Phases 4–10 (2-column Board left + Coach Chat right, horizontal Past Moves strip across the top with click-to-open Fork/Plan popover, Dark Slate Studio + Warm Walnut/Cream board, toggleable eval bar OFF by default, captured pieces, keyboard shortcuts, and muteable Web Audio cues).
   - Coaching and teaching quality take priority over ultra-low latency; thinking/reasoning models and cloud or local providers are all first-class.
   - Keep changes small, idiomatic Go + React/TypeScript, and modular; leverage Laravel Go's built-in routing, SQLite models/migrations, Inertia, go.laravel.com/ai, and go test tooling cleanly.
   - Work phase by phase and stop after each phase for interactive verification.
