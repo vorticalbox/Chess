@@ -4,7 +4,7 @@ Instructions for AI coding agents (Grok Build, Cursor, etc.) and human contribut
 
 ## Project Overview
 
-Greenfield single-user local interactive chess teacher and adaptive coaching web application.
+Greenfield single-user local interactive chess teacher and adaptive coaching web application. There are no accounts, login, registration, or a `users` table. Do not add `auth.Session` or a user model.
 
 - **Backend**: Go `1.27+` + [Laravel Go](https://laravel.com/go) (`net/http`, goroutines, built-in SQLite migrations & typed Go models, `log/slog`, `go test -race`).
 - **Chess Core & Engine**: `github.com/corentings/chess/v3` (MIT) + Stockfish UCI over Go `os/exec` pipes.

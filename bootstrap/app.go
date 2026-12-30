@@ -4,7 +4,6 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
@@ -18,7 +17,6 @@ import (
 	"github.com/vorticalbox/chess/internal/shutdown"
 	"github.com/vorticalbox/chess/jobs"
 	"github.com/vorticalbox/chess/listeners"
-	"github.com/vorticalbox/chess/models"
 	"github.com/vorticalbox/chess/resources"
 	"github.com/vorticalbox/chess/routes"
 	"github.com/vorticalbox/chess/services"
@@ -33,8 +31,6 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Web.Append(auth.Session[models.User]{})
-
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
 				ErrorPage: "Error",

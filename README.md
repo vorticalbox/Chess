@@ -35,6 +35,8 @@ go run . migrate
 
 Copying `.env.example` is enough to boot: it includes Laravel scaffold keys with local placeholders and the chess variables (`STOCKFISH`, `CHESS_COACH_DB`, `LLM_*`). Laravel listens on `SERVER_PORT` (`.env.example` sets `8080`). `PORT` is reserved for later chess configuration and Laravel Cloud.
 
+This is a single-user local app. There is no login, registration, or `users` table. Laravel sessions remain for the starter Inertia page.
+
 The first boot needs migrations because `SESSION_DRIVER=database`. Without the `sessions` table, `GET /` returns HTTP 500. Equivalent migrate commands:
 
 ```bash
