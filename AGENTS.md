@@ -19,6 +19,7 @@ Greenfield single-user local interactive chess teacher and adaptive coaching web
 3. **Stop after each phase for interactive verification**: complete all tasks and tests for that phase, run the full verification suite, and stop for user review before starting the next phase.
 4. **Check bundled Laravel Go docs**: Laravel Go is in beta. Before writing Laravel Go routing, SQLite migration/model, Inertia, or `go.laravel.com/ai` code, inspect the version-matched docs bundled inside the installed Go module cache instead of guessing API signatures from memory.
 5. **Keep changes small, idiomatic, and modular**: avoid speculative abstractions not needed by the current phase.
+6. **Use the phase delivery skill when implementing**: follow `.cursor/skills/delivering-openspec-phase/SKILL.md` for plan, OpenSpec review, parallel implementation, dispute, fix, and pull request.
 
 ## Inviolable Architecture Rules
 
