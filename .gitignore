@@ -2,6 +2,8 @@
 .env
 .env.local
 .env.*.local
+.env.backup
+.env.production
 
 # Local SQLite databases & state
 .chess-coach/
@@ -21,15 +23,34 @@ tmp/
 *.test
 *.out
 coverage.*
+/app
+/app.exe
+/chess
+/chess.exe
 
 # Frontend dependencies & build outputs
 node_modules/
+/node_modules
 dist/
 public/build/
+/public/build
+/public/hot
 .vite/
+/.vite
+/bootstrap/ssr
+
+# Laravel runtime
+*.log
+/storage/framework/air
+/storage/framework/air-queue
 
 # OS & editor files
 .DS_Store
 Thumbs.db
 *.swp
 *.swo
+/.codex
+/.idea
+/.nova
+/.vscode
+/.zed
