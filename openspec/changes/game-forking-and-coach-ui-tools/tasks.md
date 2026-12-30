@@ -19,4 +19,4 @@
 ## 4. Documentation and Phase 8 Verification
 
 - [ ] 4.1 Update project documentation to cover Playable Move Tree Forking and Coach Visual UI Tools.
-- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite and confirm all Phase 1–8 tests pass cleanly before stopping for user review.
+- [ ] 4.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, and confirm all Phase 0–8 checks pass cleanly before stopping for user review.

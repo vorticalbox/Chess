@@ -7,7 +7,7 @@ Ensures that whenever an LLM call fails, returns an empty/truncated reply, or is
 ## ADDED Requirements
 
 ### Requirement: Standard fallback payload contract and plain UI indication
-Whenever any coaching, plan-coaching, hint, chat, or lesson response is produced by a deterministic fallback (due to model failure, timeout, empty/truncated output, or verification rejection), the response payload MUST include `fallback: true` and a concise non-empty `fallback_reason`, and the UI MUST visibly label the displayed card/message as a fallback.
+Whenever any coaching, plan-coaching, hint, chat, lesson, or review response is produced by a deterministic fallback (due to model failure, timeout, empty/truncated output, missing model, or verification rejection), the response payload MUST include `fallback: true` and a concise non-empty `fallback_reason`. Starting in Phase 4, the UI MUST visibly label the displayed card/message as a fallback. Phase 2 itself only defines the payload contract and server logging.
 
 #### Scenario: Model server unreachable during coaching
 - **WHEN** the LLM server is offline or returns an error while generating coaching text

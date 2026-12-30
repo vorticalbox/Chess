@@ -7,11 +7,15 @@ Provides an environment-driven `CoachLLM` transport layer built on Laravel Go's 
 ## ADDED Requirements
 
 ### Requirement: Environment-driven multi-provider configuration
-The `CoachLLM` layer MUST read `LLM_API` (default `ollama`; supported values `ollama`, `openai`, `anthropic`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, optional `LLM_MAX_TOKENS`, optional `LLM_REASONING_MODEL` / `LLM_REASONING_EFFORT`, and optional `LLM_ANTHROPIC_THINKING_BUDGET`. When unset, requests MUST target `http://127.0.0.1:11434` using Ollama with a 180-second timeout.
+The `CoachLLM` layer MUST read `LLM_API` (default `ollama`; supported values `ollama`, `openai`, `anthropic`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, optional `LLM_MAX_TOKENS`, optional `LLM_REASONING_MODEL` / `LLM_REASONING_EFFORT`, and optional `LLM_ANTHROPIC_THINKING_BUDGET`. When unset, requests MUST target `http://127.0.0.1:11434` using Ollama with a 180-second timeout. `Chat` MUST accept `ChatRequest{Model, System, Messages, MaxTokens, Temperature, Seed, JSONSchema, Tools}` with caller default `MaxTokens=512` unless `LLM_MAX_TOKENS` is set. If `LLM_MODEL` is blank, `DefaultModel()` MUST use the first discovered model, or remain empty so callers can fall back with `"no LLM model configured"`.
 
 #### Scenario: Default unset environment targets local Ollama
 - **WHEN** all `LLM_*` environment variables are unset
 - **THEN** `Chat` and `ListModels` target local Ollama at `http://127.0.0.1:11434` with a 180-second timeout and no proxy override on loopback
+
+#### Scenario: Blank LLM_MODEL uses first discovered model
+- **WHEN** `LLM_MODEL` is blank and `ListModels` returns at least one model
+- **THEN** `DefaultModel()` equals that first model name
 
 #### Scenario: Custom base URL, API key, and timeout
 - **WHEN** `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_TIMEOUT` are configured for `openai` or `anthropic`

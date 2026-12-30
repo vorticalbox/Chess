@@ -23,10 +23,10 @@ This is Phase 5 of the greenfield Go + Laravel Go chess teaching system. From Ph
 
 ### 1. Server-side legal move helper for planning steps (`POST /api/plan/legal`)
 - **Decision**: Expose a read-only Laravel Go endpoint `POST /api/plan/legal` taking `{ generation, moves }` that replays `moves` on a cloned board copy and returns `{ fen, turn, last_move, check_square, legal_moves, ply_count, san_list, is_game_over, termination }` (using the exact same promotion-aware `legal_moves` shape the React Play board already consumes).
-- When `is_game_over` is `true` (e.g. a planned line ends in checkmate or stalemate before 8 plies), `legal_moves` is empty and the UI stops further stepping cleanly while allowing **Undo**, **Done**, or **Cancel**.
+- When `is_game_over` is `true` (checkmate, stalemate, insufficient material, threefold, or fifty-move before 8 plies), `legal_moves` is empty and the UI stops further stepping cleanly while allowing **Undo**, **Done**, or **Cancel**.
 
 ### 2. Modular Go plan checker over `AnalysisEngine`
-- **Decision**: Export `CheckPlan(ctx, analysisEngine, boardCopy, uciMoves, note, nodes)` (default `nodes=35000`) supporting `1 <= len(uciMoves) <= 8`:
+- **Decision**: Export `CheckPlan(ctx, analysisEngine, boardCopy, uciMoves, note, nodes)` (default `nodes=35000`) supporting `1 <= len(uciMoves) <= 8`. The human is always the first mover in a plan: ply 0 is the human's move even when the human is Black. Plans may start only on the human's turn in an active game.
   - **Player's move (even plies 0, 2, 4, ... relative to plan start)**:
     - Run `analysisEngine.TopMoves(ctx, sim, 1, opts)` for `bestPacked` and `analysisEngine.EvaluateMove(ctx, sim, move, opts)` for `playedPacked` (reusing `bestPacked` if `sameMove`), then `ClassifyMove(bestPacked.Score, playedPacked.Score, sameMove)`.
     - **Non-nitpicky break threshold**: A player move breaks the plan when `grade.Code` is `"mistake"` or `"blunder"` (`loss_cp >= 110`, missed mate, or allowed mate). `best`, `excellent`, `good`, and minor inaccuracies below the break threshold do not trigger a break on their own.
@@ -57,6 +57,8 @@ This is Phase 5 of the greenfield Go + Laravel Go chess teaching system. From Ph
 - Planning state: `{ active, startFen, generation, moves: [{ uci, san, from, to, fen }], legalMoves, isGameOver, note }`.
 - While planning is active, the board renders via the preview layer with interactive play wired to the planning legal moves (including the shared pawn promotion picker when a planning pawn reaches the back rank) and routes moves to `/api/plan/legal` rather than `/api/move`.
 - **Show me** steps the preview board through each planned move up to `break_ply` using piece-glide animation, pauses briefly at the break square, plays the refutation (`refutation_frames` or `best_reply_frames`), pauses, and returns to the live board (cancellable on any user interaction).
+- `POST /api/plan/check` returns an in-memory `plan_id` UUID so Phase 6 can coach the same result without re-running Stockfish. SQLite `plan_branches` persistence begins in Phase 7.
+- `Escape` exits Plan Mode, matching `openspec/ui-design.md`.
 
 ## Risks / Trade-offs
 

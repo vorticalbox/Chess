@@ -16,8 +16,15 @@ context: |
   9. chess-fundamentals-onboarding — Guided White-to-move interactive piece-movement and rules lessons (animated en passant setup, promotion picker, optional starting skill band picker when skipping) leading smoothly into a first game on lowest Stockfish.
   10. adaptive-skill-coaching — Deterministic learner skill estimation from SQLite metrics (updated on checkmate/draw/resign), dynamic Stockfish opponent tuning slightly above the user's level (600-2400+ via OpponentEngine), and personalized Socratic coaching focus.
   11. post-game-key-moments-review — Deterministic post-game selector picking up to 3 turning points from completed mainline games for a non-spoiling Socratic retry walkthrough (direct board retry, Plan Mode, Hint, Reveal Answer + Show me, Fork from here) without altering game results or adaptive Elo.
+  Canonical contracts locked for implementation:
+  - Named opponent presets and target Elo live in Phase 1 `Levels`: beginner 800, casual 1100, club 1450, intermediate 1650, advanced 1900, master 2200, max = full strength. Phase 9 skip bands reuse beginner/casual/club and map `strong` to 1800. Phase 10 Adaptive uses the same Elo numbers.
+  - Default `learner_profile.rating_rd` is 350.0, including after an onboarding skip.
+  - Default analysis budget is 35000 nodes (`TopMoves`, `EvaluateMove`, `EvaluateBoard`, plan checks, MultiPV-3 hints). `NullMoveThreat` uses 25000 nodes.
+  - If `LLM_MODEL` is blank, `DefaultModel()` uses the first `ListModels()` result; if discovery also fails, coaching falls back with `fallback_reason` `"no LLM model configured"`.
+  - Play supports White and Black. When the human is Black, `OpponentEngine` plays White's first move before human input. Adaptive Elo updates only completed mainline games.
+  - `allow_answer` is one session flag: false until plan Answer, hint Reveal, chat reveal, or review Reveal; it resets on every live position or branch change.
   Constraints:
-  - Follow openspec/ui-design.md as the canonical UI/UX layout, visual theme, ergonomics, and Top-Move-Strip Fork interaction specification across Phases 4–10 (2-column Board left + Coach Chat right, horizontal Past Moves strip across the top with click-to-open Fork/Plan popover, Dark Slate Studio + Warm Walnut/Cream board, toggleable eval bar OFF by default, captured pieces, keyboard shortcuts, and muteable Web Audio cues).
+  - Follow openspec/ui-design.md as the canonical UI/UX layout, visual theme, ergonomics, and Top-Move-Strip Fork interaction specification across Phases 4–11 (2-column Board left + Coach Chat right, horizontal Past Moves strip across the top with click-to-open Fork/Plan popover, Dark Slate Studio + Warm Walnut/Cream board, toggleable eval bar OFF by default, captured pieces, keyboard shortcuts, and muteable Web Audio cues).
   - Coaching and teaching quality take priority over ultra-low latency; thinking/reasoning models and cloud or local providers are all first-class.
   - Keep changes small, idiomatic Go + React/TypeScript, and modular; leverage Laravel Go's built-in routing, SQLite models/migrations, Inertia, go.laravel.com/ai, and go test tooling cleanly.
   - Work phase by phase and stop after each phase for interactive verification.

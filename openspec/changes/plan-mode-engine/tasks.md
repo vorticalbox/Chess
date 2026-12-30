@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Implement `CheckPlan(ctx, analysisEngine, boardCopy, uciMoves, note, nodes)` over `AnalysisEngine`, `ClassifyMove`, and `LineFrames`, enforcing 1–8 plies, legality, and game-over stop, and computing per-player-move grades, `loss_cp`, refutation lines, net material change, and `corentings/chess/v3` punishing-piece facts (`piece`, `from_square`, `was_last_to_move`).
 - [ ] 1.2 Add predicted opponent-move classification (`forced`, `best`, `reasonable`, `mistake`), best-reply extraction, plan-vs-best-reply evaluation, first break-point selection (tolerant of sound non-#1 moves and setting `opponent_had_better` cleanly when move 1 holds despite a hopeful opponent reply), and deterministic move-by-move plain-English template rendering (`RenderPlanTemplates`).
-- [ ] 1.3 Add `go test -race` unit tests (with `FakeAnalysisEngine`) and real Stockfish integration tests covering 1-ply plans, >8 plies, illegal moves, game-over stop, punishing-piece facts, `was_last_to_move`, and all 5 real-game Black test positions (`f6, Nxe5, fxe5`; `Na5, Qa4, Nxc4`; `c6, Qxc6, bxc6`; `Qxf1+, Kh2, Ng4+`; `Bd3, Qxb7, Qxf1#`), asserting moves, captures, and grades (not fragile exact cp scores).
+- [ ] 1.3 Add `go test -race` unit tests (with `FakeAnalysisEngine`) and real Stockfish integration tests covering 1-ply plans, >8 plies, illegal moves, game-over stop, punishing-piece facts, `was_last_to_move`, and all 5 real-game Black test positions (`f6, d3, g6` from the `2.Bc4` FEN; `Na5, Qa4, Nxc4`; `c6, Qxc6, bxc6`; `Qxf1+, Kh2, Ng4+`; `Bd3, Qxb7, Qxf1#`), asserting moves, captures, and grades (not fragile exact cp scores).
 
 ## 2. Backend HTTP Endpoints
 
@@ -18,4 +18,4 @@
 ## 4. Documentation and Phase 5 Verification
 
 - [ ] 4.1 Document Plan mode in project documentation.
-- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite and confirm Plan mode works end-to-end with no LLM server running before stopping for user review.
+- [ ] 4.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, and confirm Plan mode works end-to-end with no LLM server running before stopping for user review.

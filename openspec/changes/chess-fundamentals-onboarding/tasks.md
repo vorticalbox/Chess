@@ -15,4 +15,4 @@
 ## 4. Documentation and Phase 9 Verification
 
 - [ ] 4.1 Update project documentation with the Fundamentals Lessons & Guided First Game section.
-- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite, verifying all lessons work with no LLM running, before stopping for user review.
+- [ ] 4.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, verifying all lessons work with no LLM running, before stopping for user review.

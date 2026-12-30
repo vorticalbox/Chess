@@ -7,7 +7,7 @@ Deterministically estimates the learner's chess strength from verified Stockfish
 ## ADDED Requirements
 
 ### Requirement: Deterministic learner skill estimation from verified metrics
-The backend MUST compute and persist `estimated_elo` (bounded 600–2400) and uncertainty `rating_rd` in SQLite strictly from deterministic Stockfish and completed game-result evidence (`checkmate`, `stalemate`, `draw`, `resign`): outcomes against opponent target strength, capped per-game ACPL, blunder rate, and checked-plan hold rate, honoring any initial skill band seeded when skipping onboarding. Unfinished or abandoned games MUST NOT trigger win/loss Elo rating updates, and the LLM MUST NEVER invent or directly set the rating.
+The backend MUST compute and persist `estimated_elo` (bounded 600–2400) and uncertainty `rating_rd` in SQLite strictly from deterministic Stockfish and completed mainline game-result evidence (`checkmate`, `stalemate`, `draw`, `resign`): outcomes from the human's point of view against opponent target strength, capped per-game ACPL, blunder rate, and checked-plan hold rate, honoring any initial skill band seeded when skipping onboarding. Unfinished games, sandbox-fork completions, and reserved `abandoned` rows MUST NOT trigger win/loss Elo rating updates, and the LLM MUST NEVER invent or directly set the rating. `GET /api/profile` MUST include `rating_trend` from the last 20 completed-game `estimated_elo_after` values.
 
 #### Scenario: Strong performance raises estimated level quickly during placement
 - **WHEN** a new learner with high initial `rating_rd` wins two completed games against an 800-target opponent with low ACPL and few blunders
@@ -40,7 +40,7 @@ When Adaptive Difficulty is enabled, the backend MUST configure `OpponentEngine`
 The Play tab MUST offer **Adaptive** in the difficulty selector alongside all manual preset levels (`Beginner` through `Max`). Selecting a manual level MUST override adaptive targeting cleanly, and finishing an Adaptive game MUST display a plain-English summary of the updated level estimate and next opponent target.
 
 #### Scenario: Manual override respected
-- **WHEN** the player switches the difficulty selector from **Adaptive** to **Club (1350 Elo)**
+- **WHEN** the player switches the difficulty selector from **Adaptive** to **Club (1450 Elo)**
 - **THEN** the session uses the fixed Club configuration without dynamically overriding it until **Adaptive** is selected again
 
 #### Scenario: Post-game adaptive summary displayed

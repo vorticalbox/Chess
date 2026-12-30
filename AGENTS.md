@@ -34,7 +34,7 @@ Greenfield single-user local interactive chess teacher and adaptive coaching web
    - Plan Coaching (`nudge` and `pointer` levels) and default Socratic Plan Chat MUST omit the better/best move from the LLM prompt AND block leaks in the Go verifier.
    - Socratic Hints (levels 1–3) MUST strictly ban **all** top-3 MultiPV moves in SAN/UCI AND **all** top-3 MultiPV destination squares anywhere in the text (even when occupied by an opponent piece, e.g. banning `e5` when `Qxe5` is a top-3 candidate), plus candidate player piece names and descriptive move phrasing. General non-piece safety questions and non-leaking opponent piece mentions are allowed.
 4. **100% offline usability with explicit fallback visibility**:
-   - Play, Plan mode, Socratic Hints, Plan Chat, Fundamentals Lessons, and Adaptive Difficulty MUST all work cleanly with no LLM server running.
+   - Play, Plan mode, Socratic Hints, Plan Chat, Fundamentals Lessons, Adaptive Difficulty, and Post-Game Review MUST all work cleanly with no LLM server running.
    - Whenever any fallback template is returned (offline LLM, timeout, truncation, empty output after `<think>` stripping, or verification failure), return `fallback: true` + concise `fallback_reason`, log a structured warning via `log/slog` (`LogFallback`), and render a plain unmistakable fallback badge/banner in the UI.
 5. **Reasoning & thinking model compatibility**:
    - Keep thinking enabled (never send `think: false` to Ollama); strip `<think>...</think>` blocks and Anthropic `thinking` blocks cleanly before verification or display.

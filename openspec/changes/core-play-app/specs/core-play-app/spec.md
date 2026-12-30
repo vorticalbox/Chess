@@ -7,11 +7,19 @@ Delivers the runnable greenfield Laravel Go Chess Coach web server and Inertia +
 ## ADDED Requirements
 
 ### Requirement: Interactive Play session with Stockfish grading and opponent reply
-The Laravel Go backend MUST expose `GET /` (Inertia Play page), `GET /api/status`, `POST /api/new_game`, `POST /api/move`, `POST /api/move/coach`, and `POST /api/undo` backed by `AnalysisEngine`, `OpponentEngine`, `CoachStore`, and `CoachLLM`. Every human move MUST be validated by `corentings/chess/v3`, graded via `AnalysisEngine` + `ClassifyMove`, persisted to SQLite alongside its `coaching_metrics` row, and replied to by `OpponentEngine` when the game remains active. Stale `generation` requests MUST be rejected with HTTP 400.
+The Laravel Go backend MUST expose `GET /` (Inertia Play page), `GET /api/status`, `POST /api/new_game`, `POST /api/model`, `POST /api/move`, `POST /api/move/coach`, and `POST /api/undo` backed by `AnalysisEngine`, `OpponentEngine`, `CoachStore`, and `CoachLLM`. Every human move MUST be validated by `corentings/chess/v3`, graded via `AnalysisEngine` + `ClassifyMove`, persisted to SQLite alongside its `coaching_metrics` row (`detail_json` including `fen_before` and `eval_before_cp`), and replied to by `OpponentEngine` when the game remains active. After every move the backend MUST detect checkmate, stalemate, insufficient material, threefold repetition, and the fifty-move rule, complete the game, and block further moves. `GET /api/status` MUST include White-POV `board_eval`, captured-piece lists, `material_delta`, `human_color`, and completion fields. Stale `generation` requests MUST be rejected with HTTP 400. The HTTP server MUST bind to `127.0.0.1`.
 
 #### Scenario: Playing a legal human move and receiving graded feedback + opponent reply
 - **WHEN** the player submits a legal move via `POST /api/move` with the active `generation`
 - **THEN** the backend grades the move deterministically, saves the updated game and metric to SQLite, plays Stockfish's reply (if game is not over), and returns the updated state including legal moves for the next turn
+
+#### Scenario: Human plays Black and Stockfish opens
+- **WHEN** the player starts a new game as Black
+- **THEN** `OpponentEngine` plays White's first move, the board orients to Black, and Undo stays disabled until the human has moved
+
+#### Scenario: Checkmate completes the game
+- **WHEN** a legal move delivers checkmate
+- **THEN** the game is marked `completed` with `termination: "checkmate"` and the matching `1-0` or `0-1` result, further moves are blocked, and PGN export records that result
 
 #### Scenario: Pawn promotion move via promotion picker
 - **WHEN** a player moves a pawn to the 8th/1st rank in the UI and selects Knight (`n`) or Queen (`q`) in the promotion picker
@@ -37,14 +45,14 @@ On startup, `ChessCoachSession` MUST automatically resume the latest `active` ga
 
 #### Scenario: Server restarts while a game is in progress
 - **WHEN** the player plays moves, restarts the server, and opens the Play page
-- **THEN** the server automatically loads the latest `active` game from SQLite with its exact board position and move history intact
+- **THEN** the server automatically loads the latest `active` game from SQLite with its exact board position, move history, and persisted coaching cards intact
 
 #### Scenario: Loading a previously saved game
 - **WHEN** the player selects an older game in the Saved Games picker (`POST /api/games/load`)
 - **THEN** the session loads that game cleanly, increments `generation`, and returns its full state
 
 ### Requirement: Valid PGN export and Inertia + React + TypeScript SVG board
-The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `corentings/chess/v3`. The React + TypeScript Play UI MUST follow `openspec/ui-design.md` (2-column Board-left + Coach-right workspace, horizontal Past Moves strip across the top with click-to-preview, Dark Slate Studio + Warm Walnut/Cream theme, toggleable Eval Bar OFF by default, captured pieces & material delta, keyboard shortcuts, and muteable Web Audio cues) and render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default while keeping all chess rules on the Go backend.
+The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `corentings/chess/v3`. The React + TypeScript Play UI MUST follow `openspec/ui-design.md` Phase 4 chrome (2-column Board-left + Coach-right workspace, horizontal Past Moves strip across the top with click-to-preview, Dark Slate Studio + Warm Walnut/Cream theme, toggleable Eval Bar OFF by default driven by server `board_eval`, server-provided captured pieces & material delta, keyboard shortcuts, muteable Web Audio cues, White/Black New Game picker, and model selector via `POST /api/model`) and render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default while keeping all chess rules on the Go backend.
 
 #### Scenario: Exporting PGN for a played game
 - **WHEN** the player requests `GET /api/pgn` or clicks Copy/Download PGN

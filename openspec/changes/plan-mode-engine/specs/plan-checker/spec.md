@@ -7,7 +7,7 @@ Deterministically evaluates a player's hypothetical 1–8 ply move sequence agai
 ## ADDED Requirements
 
 ### Requirement: Plan check HTTP endpoint and input validation
-The backend MUST expose `POST /api/plan/check` accepting `generation`, `moves` (ordered list of 1 to 8 UCI strings), and an optional `note` string, plus `POST /api/plan/legal` returning legal moves (with promotion metadata and `is_game_over`) for stepped planning boards. It MUST reject a stale `generation`, an empty move list, any illegal move, or a plan exceeding 8 plies with an HTTP 400 JSON error containing a clear message, without mutating the live game state.
+The backend MUST expose `POST /api/plan/check` accepting `generation`, `moves` (ordered list of 1 to 8 UCI strings), and an optional `note` string, plus `POST /api/plan/legal` returning legal moves (with promotion metadata and `is_game_over`) for stepped planning boards. A successful check MUST return an in-memory `plan_id`. The first plan ply MUST be the human's move, including when the human is Black. It MUST reject a stale `generation`, an empty move list, any illegal move, a plan exceeding 8 plies, or a request when it is not the human's turn, with an HTTP 400 JSON error containing a clear message, without mutating the live game state.
 
 #### Scenario: Stale generation rejected
 - **WHEN** a client posts to `/api/plan/check` with a `generation` that does not match the active session generation
@@ -36,8 +36,8 @@ For each of the player's moves in the plan, the checker MUST return its grade, c
 - **THEN** `Qxf1+` and `Kh2` are accepted as sound, `Ng4+` is flagged as losing to `hxg4` with net material loss of a knight, and `corentings/chess/v3` facts identify the punishing pawn on `h3` (and report `was_last_to_move` when move history shows `h2h3`)
 
 #### Scenario: User move allows a forcing tactic
-- **WHEN** Black plans `f6, Nxe5, fxe5` from `rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2`
-- **THEN** the checker flags the plan breaking with White's `Qh5+` refutation, follow-up line, and queen-on-`d1` punishing-piece facts
+- **WHEN** Black plans `f6, d3, g6` from `rnbqkbnr/pppp1ppp/8/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 2` (the position after `1.e4 e5 2.Bc4`)
+- **THEN** the checker flags the plan breaking on `f6` with White's `Qh5+` refutation, follow-up line, and queen-on-`d1` punishing-piece facts
 
 #### Scenario: User misses a free capture while playing a defensive move
 - **WHEN** Black plans `c6, Qxc6, bxc6` from `r1b1k2r/ppppqppp/5n2/4N3/2Q1P3/2P5/P4PPP/RNB1K2R b KQkq - 0 11`

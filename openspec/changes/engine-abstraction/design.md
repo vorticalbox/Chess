@@ -51,7 +51,15 @@ This is Phase 1 of the greenfield Go + Laravel Go chess teaching system. Every d
 
 ### 3. Internal locking and custom opponent configs
 - `StockfishAnalysisEngine` and `StockfishOpponentEngine` each own an internal `sync.Mutex`.
-- `Levels` defines named presets (`beginner`, `casual`, `club`, `intermediate`, `advanced`, `master`, `max`) using `Skill Level` + `depth` below Stockfish's ~1320 `UCI_Elo` floor and `UCI_LimitStrength` + `UCI_Elo` above 1320.
+- `Levels` defines named presets with canonical target Elo used by Play, onboarding, and Adaptive mode:
+  - `beginner` → `800`: `Skill Level 0`, `depth 1`, `MultiPV 4`, `SoftPick true`
+  - `casual` → `1100`: `Skill Level 3`, `depth 5`
+  - `club` → `1450`: `UCI_LimitStrength true`, `UCI_Elo 1450`
+  - `intermediate` → `1650`: `UCI_LimitStrength true`, `UCI_Elo 1650`
+  - `advanced` → `1900`: `UCI_LimitStrength true`, `UCI_Elo 1900`
+  - `master` → `2200`: `UCI_LimitStrength true`, `UCI_Elo 2200`
+  - `max` → full strength: `Skill Level 20`, `nodes 250000`
+  - Presets below Stockfish's ~1320 `UCI_Elo` floor use `Skill Level` + `depth`; presets at or above 1320 use `UCI_LimitStrength` + `UCI_Elo`.
 - `StockfishOpponentEngine.PlayMove` also supports custom adaptive configs containing `MultiPV` and `SoftPick` / `TemperatureCP` (used by Phase 10's 600–950 beginner ladder to sample among reasonable non-mate-in-1 candidates cleanly without leaking UCI logic into handlers).
 
 ### 4. Cross-platform binary discovery & automatic crash/hang recovery
@@ -66,7 +74,9 @@ This is Phase 1 of the greenfield Go + Laravel Go chess teaching system. Every d
   - Once `Close()` has been called explicitly, recovery MUST NOT respawn Stockfish; subsequent calls return a clear `ErrEngineClosed`.
 
 ### 5. Reusable test doubles
-- Export `FakeAnalysisEngine` and `FakeOpponentEngine` helpers that validate move legality with `corentings/chess/v3`, avoid mutating caller positions, and return deterministic canned evaluations/moves for fast `go test -race` suites in Phases 4–10.
+- Default analysis budgets used by later phases: `35000` nodes for `TopMoves`, `EvaluateMove`, `EvaluateBoard`, plan checks, and MultiPV-3 hints; `25000` nodes for `NullMoveThreat`. Callers may override `nodes` explicitly.
+- `MaterialSnapshot(fen)` returns captured-piece lists and White/Black material totals (`P=1, N=3, B=3, R=5, Q=9`) so the React UI never recounts material from chess rules.
+- Export `FakeAnalysisEngine` and `FakeOpponentEngine` helpers that validate move legality with `corentings/chess/v3`, avoid mutating caller positions, and return deterministic canned evaluations/moves for fast `go test -race` suites in Phases 4–11.
 
 ## Risks / Trade-offs
 

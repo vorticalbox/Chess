@@ -35,7 +35,7 @@ This is Phase 3 of the greenfield Go + Laravel Go chess teaching system. Definin
   - `id TEXT PRIMARY KEY` (short UUID)
   - `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL`
   - `human_color TEXT NOT NULL`, `level_key TEXT NOT NULL`, `target_elo INTEGER`
-  - `status TEXT NOT NULL` (`'active'`, `'completed'`, `'abandoned'`)
+  - `status TEXT NOT NULL` (`'active'`, `'completed'`, `'abandoned'`). v1 keeps unfinished games `'active'` and resumable; `'abandoned'` is reserved and unused.
   - `result TEXT` (`'*'`, `'1-0'`, `'0-1'`, `'1/2-1/2'`), `termination TEXT` (`'checkmate'`, `'stalemate'`, `'resign'`, `'draw_agreement'`, `'insufficient_material'`, `'threefold'`, `'fifty_move'`, or `NULL`)
   - `active_branch_id TEXT NOT NULL DEFAULT 'main'`
   - `pgn_snapshot TEXT NOT NULL DEFAULT ''`
@@ -55,7 +55,7 @@ This is Phase 3 of the greenfield Go + Laravel Go chess teaching system. Definin
 - `chat_messages`:
   - `id INTEGER PRIMARY KEY AUTOINCREMENT`
   - `game_id TEXT NOT NULL` (FK `games.id ON DELETE CASCADE`)
-  - `branch_id TEXT NOT NULL DEFAULT 'main'`
+  - `branch_id TEXT NOT NULL DEFAULT 'main'` (FK `(game_id, branch_id)` -> `game_branches(game_id, id) ON DELETE CASCADE`)
   - `ply_index INTEGER NOT NULL DEFAULT 0`
   - `fen TEXT NOT NULL`
   - `role TEXT NOT NULL` (`'user'`, `'coach'`, `'divider'`)
@@ -71,16 +71,18 @@ This is Phase 3 of the greenfield Go + Laravel Go chess teaching system. Definin
   - `kind TEXT NOT NULL` (`'move_grade'`, `'plan_check'`, `'game_summary'`)
   - `ply INTEGER`, `loss_cp INTEGER`, `grade_code TEXT`, `motif TEXT`
   - `detail_json TEXT NOT NULL DEFAULT '{}'`
+    - `move_grade` detail stores `fen_before`, `eval_before_cp`, `played_san`, and `played_uci` so Phase 11 can review without replaying from scratch
+    - `game_summary` detail stores `estimated_elo_after`, `rating_rd_after`, `target_elo`, and `acpl` so Phase 10 can render a rating trend
 - `lesson_progress`:
   - `lesson_id TEXT PRIMARY KEY`
   - `status TEXT NOT NULL DEFAULT 'not_started'` (`'not_started'`, `'in_progress'`, `'completed'`)
   - `attempts INTEGER NOT NULL DEFAULT 0`
-  - `completed_at TEXT`, `detail_json TEXT NOT NULL DEFAULT '{}'`
+  - `completed_at TEXT`, `detail_json TEXT NOT NULL DEFAULT '{}'` (`exercise_index` for mid-lesson resume)
 
 ### 3. Startup resume and game-scoped deletion rules
 - `LatestActiveGame(ctx)` returns the most recently updated game where `status == 'active'` so `ChessCoachSession` (Phase 4) automatically resumes the player's latest unfinished game on startup (including its active branch, move tree, saved plans, and visible chat log).
 - Starting a **New Game** inserts a new `games` row without deleting prior games, their plans, or their chat history; older unfinished games remain resumable in Saved Games (and do not trigger Elo rating updates unless completed via checkmate, draw, or resign).
-- Deleting a sandbox `game_branch` cascades cleanly to any `plan_branches` anchored inside that fork via SQLite foreign keys.
+- Deleting a sandbox `game_branch` cascades cleanly to any `plan_branches` and `chat_messages` anchored inside that fork via SQLite foreign keys.
 
 ## Risks / Trade-offs
 

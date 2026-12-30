@@ -9,4 +9,4 @@
 
 - [ ] 2.1 Add thorough `go test -race` tests covering fresh DB creation, idempotent re-migration, isolated test databases, full round-trip persistence across close/reopen using a temporary on-disk database (games, branches, plans, chat messages, metrics, lessons, profile), cascading fork-plan deletion, `LatestActiveGame` selection, and concurrent goroutine writes.
 - [ ] 2.2 Document `CHESS_COACH_DB` and local SQLite persistence in project documentation.
-- [ ] 2.3 Run `go test -race ./...` and confirm all Phase 1–3 tests pass before stopping for user review.
+- [ ] 2.3 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, and confirm all Phase 0–3 checks pass before stopping for user review.

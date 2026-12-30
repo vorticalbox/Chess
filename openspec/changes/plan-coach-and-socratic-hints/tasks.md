@@ -18,4 +18,4 @@
 ## 4. Documentation and Phase 6 Verification
 
 - [ ] 4.1 Update project documentation to cover progressive Plan coaching (**Nudge -> Pointer -> Answer**), Socratic **Hint** (3 narrowing levels + **Show me the answer**), and no-LLM template fallback behavior.
-- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite, verifying all 5 test positions never leak any of the top 3 moves and both Plan coaching and Hints work with no LLM running, before stopping for user review.
+- [ ] 4.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, verifying all 5 test positions never leak any of the top 3 moves and both Plan coaching and Hints work with no LLM running, before stopping for user review.

@@ -7,7 +7,7 @@ Gives the coach LLM validated visual board-demonstration tools (auto-rendered sq
 ## ADDED Requirements
 
 ### Requirement: Unified tool-calling transport across all three LLM providers
-`CoachLLM` (powered by `go.laravel.com/ai`) MUST translate tool definitions and normalize returned `ToolCalls` (`[]ToolCall{Name, Arguments}`) consistently across `ollama`, `openai`, and `anthropic` (including reasoning and extended-thinking modes).
+`CoachLLM` (powered by `go.laravel.com/ai`) MUST translate tool definitions and normalize returned `ToolCalls` (`[]ToolCall{Name, Arguments}`) consistently across `ollama`, `openai`, and `anthropic` (including reasoning and extended-thinking modes). Under Anthropic extended thinking, tools MUST use automatic/`auto` tool choice and MUST NEVER send forced `tool_choice`.
 
 #### Scenario: Tool call normalized across providers
 - **WHEN** `CoachLLM.Chat()` is called with `Tools` under `LLM_API=ollama`, `LLM_API=openai`, or `LLM_API=anthropic` and the model invokes `highlight_squares`

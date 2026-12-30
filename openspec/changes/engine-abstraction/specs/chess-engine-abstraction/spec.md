@@ -22,7 +22,7 @@ The backend MUST provide an `AnalysisEngine` interface (implemented by `Stockfis
 - **THEN** internal mutex synchronization serializes UCI calls with zero data races or corrupted UCI output
 
 ### Requirement: Concurrency-safe OpponentEngine interface
-The backend MUST provide an `OpponentEngine` interface (implemented by `StockfishOpponentEngine`) exposing `Configure(ctx, cfg)` and `PlayMove(ctx, pos, cfg)` under its own internal mutex, supporting both named preset levels (`beginner`..`max`) and explicit Elo/skill/depth/MultiPV soft-selection configurations for adaptive or alternative engines.
+The backend MUST provide an `OpponentEngine` interface (implemented by `StockfishOpponentEngine`) exposing `Configure(ctx, cfg)` and `PlayMove(ctx, pos, cfg)` under its own internal mutex, supporting both named preset levels and explicit Elo/skill/depth/MultiPV soft-selection configurations for adaptive or alternative engines. Canonical presets MUST be: `beginner` 800, `casual` 1100, `club` 1450, `intermediate` 1650, `advanced` 1900, `master` 2200, and `max` full strength, using Skill/depth below the ~1320 `UCI_Elo` floor and `UCI_LimitStrength`/`UCI_Elo` at or above 1320.
 
 #### Scenario: Playing a move at a named preset level
 - **WHEN** a caller configures `OpponentEngine` with a preset such as `"club"` and calls `PlayMove(ctx, pos, nil)`
@@ -33,7 +33,7 @@ The backend MUST provide an `OpponentEngine` interface (implemented by `Stockfis
 - **THEN** the engine applies that configuration safely, selects a legal candidate move using the configured sampler, and never mutates `pos`
 
 ### Requirement: Deterministic move grading, board inspection, and replay-frame helpers
-The engine abstraction layer MUST expose deterministic `ClassifyMove`, `LineFrames`, and board attacker/defender/hanging-piece helpers built solely on `corentings/chess/v3` and normalized score structs.
+The engine abstraction layer MUST expose deterministic `ClassifyMove`, `LineFrames`, `MaterialSnapshot`, and board attacker/defender/hanging-piece helpers built solely on `corentings/chess/v3` and normalized score structs. Default search budgets MUST be `35000` nodes for analysis/grading/eval and `25000` nodes for `NullMoveThreat` unless a caller overrides `nodes`.
 
 #### Scenario: Move grading thresholds and mate handling
 - **WHEN** `ClassifyMove` receives best and played scores across exact matches, small inaccuracies, mistakes, blunders, and mate swings
@@ -42,6 +42,10 @@ The engine abstraction layer MUST expose deterministic `ClassifyMove`, `LineFram
 #### Scenario: Replay frames and attacker facts built without mutating caller position
 - **WHEN** `LineFrames(pos, uciMoves)` or attacker/hanging-piece helpers are called
 - **THEN** they return accurate per-ply frames and square attacker/defender facts while leaving `pos` untouched
+
+#### Scenario: Material snapshot from a FEN
+- **WHEN** `MaterialSnapshot` is called on a FEN where White has captured a black knight and pawn
+- **THEN** it returns those captured pieces and a White material delta of `+4` without requiring the frontend to inspect chess rules
 
 ### Requirement: Cross-platform engine discovery, crash/hang recovery, and clean lifecycle management
 Engine startup MUST resolve the Stockfish binary across Windows, macOS, and Linux (`explicit` path, `STOCKFISH` env var, a local project engines directory, or system `PATH`) with a clear error when missing, MUST support deterministic idempotent `Close()` teardown without leaking orphan subprocesses, and MUST automatically recover once from an unexpected Stockfish subprocess crash (EOF/broken pipe) or unresponsive hang timeout by killing the wedged child process, logging a `log/slog` warning, respawning Stockfish, re-applying the last `OpponentConfig` (for `StockfishOpponentEngine`), and retrying the in-flight call once. After explicit `Close()`, engines MUST NOT respawn and MUST return `ErrEngineClosed`.

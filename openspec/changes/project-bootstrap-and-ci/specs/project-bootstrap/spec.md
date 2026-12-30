@@ -21,7 +21,7 @@ The repository MUST be initialized as a Go `1.27+` Laravel Go module (`github.co
 - **THEN** TypeScript typechecking, Vitest tests, and the Vite production bundle all succeed with exit code 0
 
 ### Requirement: Environment configuration contract and git hygiene
-The repository MUST provide `.env.example` documenting all Phase 0–10 environment variables (`APP_ENV`, `APP_URL`, `PORT`, `STOCKFISH`, `CHESS_COACH_DB`, `LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_REASONING_MODEL`, `LLM_REASONING_EFFORT`, `LLM_ANTHROPIC_THINKING_BUDGET`) and `.gitignore` excluding `.env`, local SQLite files (`*.db`, `*.db-wal`, `*.db-shm`, `.chess-coach/`), `node_modules/`, build outputs, and local engine binaries.
+The repository MUST provide `.env.example` documenting all Phase 0–11 environment variables (`APP_ENV`, `APP_URL`, `PORT`, `STOCKFISH`, `CHESS_COACH_DB`, `LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_REASONING_MODEL`, `LLM_REASONING_EFFORT`, `LLM_ANTHROPIC_THINKING_BUDGET`) and `.gitignore` excluding `.env`, local SQLite files (`*.db`, `*.db-wal`, `*.db-shm`, `.chess-coach/`), `node_modules/`, build outputs, and local engine binaries.
 
 #### Scenario: Local runtime artifacts remain untracked
 - **WHEN** a developer creates `.env` and runs the app locally creating a SQLite database with WAL/SHM files

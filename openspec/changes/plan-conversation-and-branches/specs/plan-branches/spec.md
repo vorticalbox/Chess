@@ -7,7 +7,7 @@ Persists each checked plan in SQLite (`plan_branches`) anchored to `(game_id, br
 ## ADDED Requirements
 
 ### Requirement: Saving checked plans as position-anchored SQLite branches
-Whenever a plan is checked via `POST /api/plan/check`, the session MUST persist it in SQLite (`CoachStore` `plan_branches`) anchored to its `(game_id, branch_id, ply_index)` and starting FEN, preserving the ordered UCI/SAN moves, optional player note, verified verdict summary, and break/refutation data across server restarts and past-game loads.
+Whenever a plan is checked via `POST /api/plan/check`, the session MUST persist it in SQLite (`CoachStore` `plan_branches`) anchored to its `(game_id, branch_id, ply_index)` and starting FEN, preserving the ordered UCI/SAN moves, optional player note, verified verdict summary, and break/refutation data across server restarts and past-game loads. A game MUST keep at most 50 saved plans; checking a 51st plan drops the oldest plan on that game.
 
 #### Scenario: Multiple plans saved from the same position survive restart
 - **WHEN** the player checks two different plans from move 19, restarts the server, and auto-resumes the game
