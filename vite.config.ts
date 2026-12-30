@@ -1,3 +1,4 @@
+import { fileURLToPath, URL } from 'node:url';
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -25,9 +26,19 @@ export default defineConfig(({ isSsrBuild }) => ({
         react(),
         tailwindcss(),
     ]),
+    resolve: {
+        alias: {
+            '@': fileURLToPath(new URL('./resources/js', import.meta.url)),
+        },
+    },
     ssr: isSsrBuild ? { noExternal: true } : undefined,
     server: {
         host: 'localhost',
         watch: { ignored: ['**/storage/**'] },
+    },
+    test: {
+        environment: 'jsdom',
+        setupFiles: ['./resources/js/test/setup.ts'],
+        include: ['resources/js/**/*.test.{ts,tsx}'],
     },
 }));
