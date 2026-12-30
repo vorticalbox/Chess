@@ -1,0 +1,35 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local SQLite databases & state
+.chess-coach/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Local chess engine binaries
+engines/
+
+# Go build & test artifacts
+bin/
+tmp/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Frontend dependencies & build outputs
+node_modules/
+dist/
+public/build/
+.vite/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
