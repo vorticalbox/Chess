@@ -5,9 +5,12 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	"github.com/vorticalbox/chess/handlers/health"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
+	route.Get("/health", health.Show)
 	route.Get("/version", version)
 }
 
