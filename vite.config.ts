@@ -36,9 +36,4 @@ export default defineConfig(({ isSsrBuild }) => ({
         host: 'localhost',
         watch: { ignored: ['**/storage/**'] },
     },
-    test: {
-        environment: 'jsdom',
-        setupFiles: ['./resources/js/test/setup.ts'],
-        include: ['resources/js/**/*.test.{ts,tsx}'],
-    },
 }));
