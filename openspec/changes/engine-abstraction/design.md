@@ -54,12 +54,16 @@ This is Phase 1 of the greenfield Go + Laravel Go chess teaching system. Every d
 - `Levels` defines named presets (`beginner`, `casual`, `club`, `intermediate`, `advanced`, `master`, `max`) using `Skill Level` + `depth` below Stockfish's ~1320 `UCI_Elo` floor and `UCI_LimitStrength` + `UCI_Elo` above 1320.
 - `StockfishOpponentEngine.PlayMove` also supports custom adaptive configs containing `MultiPV` and `SoftPick` / `TemperatureCP` (used by Phase 10's 600–950 beginner ladder to sample among reasonable non-mate-in-1 candidates cleanly without leaking UCI logic into handlers).
 
-### 4. Cross-platform binary discovery
+### 4. Cross-platform binary discovery & automatic crash/hang recovery
 - `FindStockfish(explicit string)`:
   1. `explicit` argument or `STOCKFISH` env var
   2. Local engines directory under the project root (checking Windows `.exe` and macOS/Linux executable binaries)
   3. `exec.LookPath("stockfish")`
   - Return a clear error explaining how to install Stockfish or set `STOCKFISH`.
+- **Automatic subprocess recovery (`StockfishAnalysisEngine` & `StockfishOpponentEngine`)**:
+  - Every UCI call enforces a bounded `context.Context` deadline (default per-call guard timeout when the caller passes a deadline-less context) and sends `stop` on cancellation.
+  - If the underlying Stockfish subprocess exits unexpectedly (EOF / broken pipe) or fails to respond to `stop`/`isready` within a short kill timeout (`500ms`), the wrapper terminates the dead/wedged child process cleanly, logs a structured `log/slog` warning, respawns a fresh Stockfish subprocess with full UCI handshake, **re-applies the last configured `OpponentConfig`** (for `StockfishOpponentEngine`), and retries the failed operation **once** cleanly (bounded to avoid infinite restart loops if the binary itself is broken).
+  - Once `Close()` has been called explicitly, recovery MUST NOT respawn Stockfish; subsequent calls return a clear `ErrEngineClosed`.
 
 ### 5. Reusable test doubles
 - Export `FakeAnalysisEngine` and `FakeOpponentEngine` helpers that validate move legality with `corentings/chess/v3`, avoid mutating caller positions, and return deterministic canned evaluations/moves for fast `go test -race` suites in Phases 4–10.
@@ -67,4 +71,4 @@ This is Phase 1 of the greenfield Go + Laravel Go chess teaching system. Every d
 ## Risks / Trade-offs
 
 - **[Stockfish version differences in `UCI_Elo` minimum]** → Parse Stockfish's `option name UCI_Elo ... min X max Y` during UCI handshake and clamp configured Elo cleanly to `[min, max]`.
-- **[Subprocess leaks on crash or test teardown]** → Both Stockfish wrappers send `quit`, wait with a bounded timeout, fall back to process kill if unresponsive, and make `Close()` idempotent.
+- **[Subprocess leaks or mid-game crashes/hangs]** → Both Stockfish wrappers send `quit`, wait with a bounded timeout, fall back to process kill if unresponsive, make `Close()` idempotent (blocking future respawns with `ErrEngineClosed`), and automatically recover once on unexpected EOF or unresponsive hang by respawning and re-applying `OpponentConfig`.

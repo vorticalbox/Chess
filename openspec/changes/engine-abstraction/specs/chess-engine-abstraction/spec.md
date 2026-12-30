@@ -43,12 +43,16 @@ The engine abstraction layer MUST expose deterministic `ClassifyMove`, `LineFram
 - **WHEN** `LineFrames(pos, uciMoves)` or attacker/hanging-piece helpers are called
 - **THEN** they return accurate per-ply frames and square attacker/defender facts while leaving `pos` untouched
 
-### Requirement: Cross-platform engine discovery and clean lifecycle management
-Engine startup MUST resolve the Stockfish binary across Windows, macOS, and Linux (`explicit` path, `STOCKFISH` env var, a local project engines directory, or system `PATH`) with a clear error when missing, and MUST support deterministic idempotent `Close()` teardown without leaking orphan subprocesses.
+### Requirement: Cross-platform engine discovery, crash/hang recovery, and clean lifecycle management
+Engine startup MUST resolve the Stockfish binary across Windows, macOS, and Linux (`explicit` path, `STOCKFISH` env var, a local project engines directory, or system `PATH`) with a clear error when missing, MUST support deterministic idempotent `Close()` teardown without leaking orphan subprocesses, and MUST automatically recover once from an unexpected Stockfish subprocess crash (EOF/broken pipe) or unresponsive hang timeout by killing the wedged child process, logging a `log/slog` warning, respawning Stockfish, re-applying the last `OpponentConfig` (for `StockfishOpponentEngine`), and retrying the in-flight call once. After explicit `Close()`, engines MUST NOT respawn and MUST return `ErrEngineClosed`.
 
 #### Scenario: Engine closes cleanly on shutdown
 - **WHEN** `Close()` is called on `StockfishAnalysisEngine` and `StockfishOpponentEngine`
-- **THEN** both underlying UCI subprocesses terminate cleanly and repeated `Close()` calls are safe no-ops
+- **THEN** both underlying UCI subprocesses terminate cleanly, repeated `Close()` calls are safe no-ops, and subsequent calls return `ErrEngineClosed` without respawning
+
+#### Scenario: Subprocess crash mid-session recovers automatically without wedging play
+- **WHEN** the underlying Stockfish child process exits unexpectedly or hangs past its call deadline during `TopMoves` or `PlayMove`
+- **THEN** the engine kills any wedged process, logs a `log/slog` warning, respawns a fresh Stockfish subprocess (re-applying the configured `OpponentConfig` for `StockfishOpponentEngine`), and completes the call cleanly on the single automatic retry
 
 ### Requirement: Injectable fake engines for deterministic testing
 Reusable `FakeAnalysisEngine` and `FakeOpponentEngine` implementations MUST satisfy `AnalysisEngine` and `OpponentEngine`, validate move legality with `corentings/chess/v3`, and allow downstream packages to run full `go test -race` suites without spawning Stockfish subprocesses.
