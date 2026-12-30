@@ -8,10 +8,84 @@ A local, single-user interactive chess teacher and adaptive coaching web applica
 
 - **Go 1.27+** (required by Laravel Go)
 - **Node 22+** and `npm`
-- **Stockfish** (`brew install stockfish` on macOS, `sudo apt install stockfish` on Ubuntu/Debian, or set `STOCKFISH=/path/to/stockfish`)
+- **Stockfish** for local play and later-phase engine work:
+  - macOS: `brew install stockfish`
+  - Ubuntu/Debian: `sudo apt install stockfish`
+  - Or set `STOCKFISH=/path/to/stockfish` in `.env`
 - **Optional LLM provider**: local **Ollama**, **OpenAI** (or OpenAI-compatible server like LM Studio / oMLX / OpenRouter), or **Anthropic**
+- **Optional Laravel CLI**: `curl -fsSL https://laravel.com/install.sh | sh` (commands below also work with `go run .`)
 
-Copy `.env.example` to `.env` to configure Stockfish, local SQLite path, and optional LLM settings.
+On Ubuntu/Debian, `apt` often installs the binary at `/usr/games/stockfish`, which may not be on `PATH`. If `which stockfish` is empty, set:
+
+```bash
+STOCKFISH=/usr/games/stockfish
+```
+
+Phase 0 Go tests stay engine-free. Stockfish is still expected for local setup so later phases can start the UCI engine.
+
+## Local setup
+
+From the repository root:
+
+```bash
+cp .env.example .env
+npm ci
+go run . migrate
+```
+
+Copying `.env.example` is enough to boot: it includes Laravel scaffold keys with local placeholders and the chess variables (`STOCKFISH`, `CHESS_COACH_DB`, `LLM_*`). Laravel listens on `SERVER_PORT` (`.env.example` sets `8080`). `PORT` is reserved for later chess configuration and Laravel Cloud.
+
+The first boot needs migrations because `SESSION_DRIVER=database`. Without the `sessions` table, `GET /` returns HTTP 500. Equivalent migrate commands:
+
+```bash
+./chess migrate          # after `go build -o chess .`
+laravel migrate          # if the Laravel CLI is installed
+```
+
+Replace the placeholder `APP_KEY` with `laravel key:generate --show` (or `go run . key:generate`) before any shared or production use.
+
+## Run the app
+
+Development (Air reload for the Go server and queue worker, plus Vite):
+
+```bash
+npm run dev
+```
+
+Then open [http://127.0.0.1:8080](http://127.0.0.1:8080). Health checks: `GET /api/health` returns `{"status":"ok"}`; Laravel’s built-in probe is `GET /up`.
+
+If the Laravel CLI is installed, `laravel dev` starts the same development processes.
+
+To run the pieces separately:
+
+```bash
+go run . serve
+# in a second terminal:
+npm run dev:vite
+```
+
+`go run .` with no subcommand also serves, using `SERVER_HOST` and `SERVER_PORT` from `.env`.
+
+Until you run `npm run build` or start Vite, Inertia pages render without JavaScript or CSS. For a production-style local run:
+
+```bash
+npm run build
+go run . serve
+```
+
+## Verification
+
+Phase 0 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+
+```bash
+go vet ./...
+go test -race ./...
+npm run typecheck
+npm test
+npm run build
+```
+
+Install frontend dependencies with `npm ci` before the npm scripts. Go tests use isolated in-memory SQLite and do not require a running LLM or Stockfish.
 
 ## OpenSpec Implementation Roadmap
 
