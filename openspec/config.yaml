@@ -1,0 +1,22 @@
+schema: spec-driven
+
+context: |
+  Fork of Chess Coach Studio (Python backend + single-file HTML SPA in src/web_ui.html), repurposed as an interactive chess teacher and adaptive coaching system.
+  Inviolable rule: Stockfish and python-chess perform all chess calculation, legality checks, skill math, and board-fact extraction; the LLM only puts verified facts into words and invokes validated visual demonstration tools.
+  Recommended implementation order (by dependency):
+  1. multi-provider-llm-support — Ollama, OpenAI (and OpenAI-compatible), and Anthropic transport + thinking preserved + fallback visibility.
+  2. engine-abstraction — Clean thread-safe AnalysisEngine and OpponentEngine interfaces wrapping Stockfish UCI plumbing for maintainability, testability, and future engine swaps.
+  3. sqlite-persistence — Built-in sqlite3 local storage for learner profile, games, move trees, plans, chat history, and verified skill metrics (no accounts).
+  4. plan-mode-engine — Non-destructive Play-tab Plan mode UI and deterministic Stockfish/python-chess plan checker.
+  5. plan-coach-and-socratic-hints — Progressive Nudge -> Pointer -> Answer plan coaching, MultiPV-3 + null-move Socratic Hints, and strict non-leakage verifier.
+  6. plan-conversation-and-branches — Side-by-side Socratic Plan chat (Stockfish-verified move suggestions, ambiguity refusal) + saved plan branches + PGN variation export.
+  7. game-forking-and-coach-ui-tools — Interactive playable Move History tree ("Fork from here") + cross-provider validated visual board tools (highlights, arrows, preview lines, sandbox forks).
+  8. chess-fundamentals-onboarding — Guided interactive piece-movement and rules lessons leading smoothly into a first game on lowest Stockfish.
+  9. adaptive-skill-coaching — Deterministic learner skill estimation from SQLite metrics, dynamic Stockfish opponent tuning slightly above the user's level, and personalized Socratic coaching focus.
+  Constraints:
+  - Coaching and teaching quality take priority over ultra-low latency; thinking/reasoning models and cloud or local providers are all first-class.
+  - Keep changes small, match existing style, add no web framework, and do not refactor unrelated code.
+  - Work phase by phase and stop after each phase for interactive verification.
+  - Out of scope: Maia opponent (kept cleanly pluggable via OpponentEngine), multi-user accounts/auth, external database servers, model fine-tuning, letting the LLM mutate or commit moves on the real mainline game itself, and restyling the UI.
+  - Upstream repo has no licence file; do not publish or package artifacts without explicit approval.
+  - Plan mode, lessons, and Hint button MUST remain usable with no LLM running via deterministic templates.
