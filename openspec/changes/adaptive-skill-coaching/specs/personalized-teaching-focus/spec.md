@@ -7,7 +7,7 @@ Aggregates verified Stockfish and `python-chess` mistake motifs from SQLite into
 ## ADDED Requirements
 
 ### Requirement: Deterministic recurring blind-spot aggregation
-The backend MUST classify and record verified mistake and plan-break motifs in SQLite (including `hung_piece`, `missed_capture`, `missed_defense`, `allowed_mate`, `check_into_capture`, and `hopeful_opponent_move`) using `python-chess` and Stockfish facts, and MUST aggregate recent history into a ranked Learner Focus Profile of top recurring blind spots and verified strengths.
+The backend MUST classify and record verified mistake and plan-break motifs in SQLite (`hung_piece`, `missed_capture`, `missed_defense`, `allowed_mate`, `check_into_capture`, and `hopeful_opponent_move`) using `python-chess` and `AnalysisEngine` facts, and MUST aggregate recent history into a ranked Learner Focus Profile of top recurring blind spots and verified strengths.
 
 #### Scenario: Recurring hanging-piece pattern surfaced
 - **WHEN** a learner loses pieces to unguarded captures across several games and plans
@@ -18,7 +18,7 @@ The backend MUST classify and record verified mistake and plan-break motifs in S
 - **THEN** the rolling window lowers that motif's priority and records the improvement as a strength
 
 ### Requirement: Level-aware Socratic coaching without breaking non-spoiling rules
-Plan Coaching, Socratic Hints, and Plan Chat MUST receive the learner's compact verified Focus Profile (estimated level band, target stretch level, and top 2–3 recurring blind spots) so the coach tailors questions and takeaway habits to push the player's thinking higher, while NEVER violating board truthfulness or Socratic best-move withholding.
+Plan Coaching (`src/plan_coach.py`), Socratic Hints (`src/socratic_hint.py`), and Plan Chat (`src/plan_chat.py`) MUST receive the learner's compact verified Focus Profile (estimated level band, target stretch level, and top 2–3 recurring blind spots) so the coach tailors questions and takeaway habits to push the player's thinking higher, while NEVER violating board truthfulness or strict Socratic non-leakage rules (including the strict top-3 destination-square ban in Hints).
 
 #### Scenario: Coach connects current mistake to a recurring habit
 - **WHEN** a learner whose Focus Profile flags `"checking without checking defenders"` plays `Ng4+` into `hxg4` in Plan mode

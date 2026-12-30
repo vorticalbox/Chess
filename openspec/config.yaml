@@ -1,22 +1,22 @@
 schema: spec-driven
 
 context: |
-  Fork of Chess Coach Studio (Python backend + single-file HTML SPA in src/web_ui.html), repurposed as an interactive chess teacher and adaptive coaching system.
+  Greenfield interactive chess teacher and adaptive coaching system (Python stdlib HTTP backend + python-chess + Stockfish + SQLite + single-file HTML/SVG SPA in src/web_ui.html, zero web frameworks and zero third-party LLM SDKs).
   Inviolable rule: Stockfish and python-chess perform all chess calculation, legality checks, skill math, and board-fact extraction; the LLM only puts verified facts into words and invokes validated visual demonstration tools.
   Recommended implementation order (by dependency):
-  1. multi-provider-llm-support — Ollama, OpenAI (and OpenAI-compatible), and Anthropic transport + thinking preserved + fallback visibility.
-  2. engine-abstraction — Clean thread-safe AnalysisEngine and OpponentEngine interfaces wrapping Stockfish UCI plumbing for maintainability, testability, and future engine swaps.
-  3. sqlite-persistence — Built-in sqlite3 local storage for learner profile, games, move trees, plans, chat history, and verified skill metrics (no accounts).
-  4. plan-mode-engine — Non-destructive Play-tab Plan mode UI and deterministic Stockfish/python-chess plan checker.
-  5. plan-coach-and-socratic-hints — Progressive Nudge -> Pointer -> Answer plan coaching, MultiPV-3 + null-move Socratic Hints, and strict non-leakage verifier.
-  6. plan-conversation-and-branches — Side-by-side Socratic Plan chat (Stockfish-verified move suggestions, ambiguity refusal) + saved plan branches + PGN variation export.
-  7. game-forking-and-coach-ui-tools — Interactive playable Move History tree ("Fork from here") + cross-provider validated visual board tools (highlights, arrows, preview lines, sandbox forks).
-  8. chess-fundamentals-onboarding — Guided interactive piece-movement and rules lessons leading smoothly into a first game on lowest Stockfish.
-  9. adaptive-skill-coaching — Deterministic learner skill estimation from SQLite metrics, dynamic Stockfish opponent tuning slightly above the user's level, and personalized Socratic coaching focus.
+  1. engine-abstraction — Clean thread-safe AnalysisEngine and OpponentEngine interfaces (src/engine.py) wrapping Stockfish UCI plumbing, score packing, move grading, line frames, sub-1320 MultiPV soft selection, and reusable fake-engine test doubles.
+  2. multi-provider-llm-support — Zero-SDK stdlib HTTP LLM adapter (src/llm.py) for Ollama, OpenAI (and OpenAI-compatible + reasoning models), and Anthropic (including opt-in extended thinking + JSON schema compat), thinking-block cleanup, and explicit fallback visibility/logging.
+  3. sqlite-persistence — Built-in sqlite3 local storage (src/storage.py, default state/chess_coach.db) for learner profile, games, move trees, plans, chat history, lesson progress, and verified skill metrics (no accounts).
+  4. core-play-app — Greenfield runnable Play web server (src/web_app.py) and single-file SVG SPA (src/web_ui.html): interactive game vs Stockfish, move grading & grounded single-move coaching, pawn promotion picker, Resign & Offer/Claim Draw, auto-resume latest active game, Saved Games picker, PGN export, and plain fallback banners.
+  5. plan-mode-engine — Non-destructive Play-tab Plan mode UI (1-8 plies, promotion picker, game-over stop) and deterministic AnalysisEngine/python-chess plan checker (src/plan_checker.py) with Show me replay.
+  6. plan-coach-and-socratic-hints — Progressive Nudge -> Pointer -> Answer plan coaching (src/plan_coach.py), MultiPV-3 + null-move Socratic Hints (src/socratic_hint.py), and strict zero-leakage verifier (strictly banning all top-3 destination squares).
+  7. plan-conversation-and-branches — Side-by-side Socratic Plan chat (src/plan_chat.py, SQLite-persisted chat history, Stockfish-verified move suggestions, ambiguity refusal) + SQLite-persisted saved plan branches + PGN variation export.
+  8. game-forking-and-coach-ui-tools — Interactive SQLite-persisted playable Move History tree ("Fork from here", src/move_tree.py) + cross-provider validated visual board tools (src/coach_tools.py: auto-rendered highlights/arrows and auto-animated show_line with replay controls; click-to-open open_fork).
+  9. chess-fundamentals-onboarding — Guided White-to-move interactive piece-movement and rules lessons (src/lessons.py, animated en passant setup, promotion picker, optional starting skill band picker when skipping) leading smoothly into a first game on lowest Stockfish.
+  10. adaptive-skill-coaching — Deterministic learner skill estimation from SQLite metrics (src/adaptive.py, updated on checkmate/draw/resign), dynamic Stockfish opponent tuning slightly above the user's level (600-2400+ via OpponentEngine), and personalized Socratic coaching focus.
   Constraints:
   - Coaching and teaching quality take priority over ultra-low latency; thinking/reasoning models and cloud or local providers are all first-class.
-  - Keep changes small, match existing style, add no web framework, and do not refactor unrelated code.
+  - Keep changes small, idiomatic, and modular; add no web framework or third-party LLM SDK; keep dependencies minimal (python-chess + Stockfish binary).
   - Work phase by phase and stop after each phase for interactive verification.
-  - Out of scope: Maia opponent (kept cleanly pluggable via OpponentEngine), multi-user accounts/auth, external database servers, model fine-tuning, letting the LLM mutate or commit moves on the real mainline game itself, and restyling the UI.
-  - Upstream repo has no licence file; do not publish or package artifacts without explicit approval.
-  - Plan mode, lessons, and Hint button MUST remain usable with no LLM running via deterministic templates.
+  - Out of scope: Maia opponent (kept cleanly pluggable via OpponentEngine), multi-user accounts/auth, external database servers, model fine-tuning, and letting the LLM mutate or commit moves on the real mainline game itself.
+  - Play, Plan mode, lessons, and Hint button MUST remain usable with no LLM running via deterministic templates and plain fallback indicators.

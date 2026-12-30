@@ -2,77 +2,73 @@
 
 ## Context
 
-See `proposal.md` for motivation. Today `src/preflight.py::local(route, payload)` constructs a direct `urllib.request.Request("http://127.0.0.1:11434/api/" + route, ...)` with a hardcoded 180s timeout. Every runtime and eval caller imports `local` from `src/preflight.py`:
-- `src/strategic_live.py` (`coach_strategic`, default `num_predict=240`)
-- `src/web_app.py` (`call_ollama`, `installed_models`, `_default_model`, `/api/pgn/start`, `/api/fen/analyze`)
-- `src/eval_ollama.py` and `src/strategic_eval_any.py` (eval runners; note `strategic_eval_any.py` reads `info["digest"]` from `local("tags")`)
-- `src/web_ui.html` (auto-switches `#modelSelect` from `chess-coach-qwen35:v1` to `chess-coach-qwen35:v2` when leaving the Play tab, and renders subtle fallback text in `renderCoachFeed`, PGN inspector, and FEN inspector).
-
-Because this project is a coaching and teaching system rather than a latency-constrained local benchmark, users should be free to point it at Ollama, OpenAI (or any OpenAI-compatible local/hosted endpoint like oMLX, LM Studio, vLLM, OpenRouter), or Anthropic Claude, including thinking/reasoning models.
+See `proposal.md` for motivation. This is Phase 2 of the greenfield chess teaching system. Every LLM-powered coaching feature calls a single shared client (`src/llm.py`) so provider selection, authentication, reasoning-model quirks, thinking-block stripping, and fallback logging are implemented once and tested thoroughly with local fake HTTP servers.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Keep all provider translation strictly inside `src/preflight.py` (plus small model-default and fallback-logging updates in `src/strategic_live.py`, `src/web_app.py`, `src/web_ui.html`, and `src/strategic_eval_any.py`).
-- Preserve byte-for-byte default behavior when no `LLM_*` environment variables are set.
-- Support `ollama`, `openai` (OpenAI + OpenAI-compatible servers), and `anthropic` using only Python stdlib `urllib.request` + `logging` (zero new packages).
-- Keep thinking mode enabled while cleanly stripping `<think>...</think>` text blocks and Anthropic `thinking` content blocks before verification or UI display.
+- Support `ollama`, `openai` (OpenAI API, reasoning models, and OpenAI-compatible servers like oMLX, LM Studio, vLLM, OpenRouter), and `anthropic` (standard and opt-in extended thinking) using only Python stdlib `urllib.request` + `logging`.
+- Read environment configuration at call time so tests can patch `os.environ` cleanly without module reloads.
+- Keep thinking mode enabled and cleanly strip `<think>...</think>` blocks and Anthropic `thinking` content blocks before verification or UI display.
+- Handle real-world reasoning-model API rules (`max_completion_tokens` / omitted `temperature` on OpenAI `o1`/`o3`/`o4`/`gpt-5`; opt-in `thinking` + non-forced-tool JSON schema on Anthropic).
+- Define a reusable fallback result/logging helper so all downstream coaching endpoints emit uniform `fallback: bool` and `fallback_reason: str` fields.
 
 **Non-Goals:**
-- Refactoring `src/teacher.py` (explicitly excluded offline training script).
-- Adding streaming SSE support (all callers pass `stream=False`).
+- Adding streaming SSE support (all coaching requests are short non-streaming turns).
 - Introducing third-party SDKs (`openai`, `anthropic`, `httpx`, `requests`).
-- Restyling the UI beyond a clear, unmistakable fallback indicator matching the existing CSS palette.
 
 ## Decisions
 
-### 1. Centralize provider translation in `src/preflight.py`
-- **Decision**: Read `LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, and optional `LLM_MAX_TOKENS` at call time via small helpers in `src/preflight.py` (so tests can patch `os.environ` without module reloads).
-- **Default base URLs when `LLM_BASE_URL` is unset**:
-  - `ollama` -> `http://127.0.0.1:11434` (requests hit `<base>/api/<route>`)
-  - `openai` -> `https://api.openai.com` (requests hit `<base>/v1/chat/completions` and `<base>/v1/models`; avoid doubling `/v1` if `LLM_BASE_URL` already ends with `/v1`)
-  - `anthropic` -> `https://api.anthropic.com` (requests hit `<base>/v1/messages` and `<base>/v1/models`; avoid doubling `/v1` if `LLM_BASE_URL` already ends with `/v1`)
-- **Proxy handling**: Keep loopback `ProxyHandler({})` for `127.0.0.1`/`localhost` URLs (matching existing Ollama behavior), and allow standard environment proxies for remote HTTPS endpoints (OpenAI/Anthropic cloud APIs).
+### 1. Clean stdlib transport module (`src/llm.py`)
+- **Environment variables (read at call time)**:
+  - `LLM_API`: `"ollama"` (default), `"openai"`, or `"anthropic"`
+  - `LLM_BASE_URL`: defaults to `http://127.0.0.1:11434` (`ollama`), `https://api.openai.com` (`openai`), or `https://api.anthropic.com` (`anthropic`); normalize trailing slashes and avoid doubling `/v1` if already present
+  - `LLM_API_KEY`: optional Bearer token (`openai`) or `x-api-key` (`anthropic`)
+  - `LLM_MODEL`: default model name exposed via `default_model()`
+  - `LLM_TIMEOUT`: socket timeout in seconds (default `180`)
+  - `LLM_MAX_TOKENS`: optional positive int overriding caller `max_tokens` so thinking/reasoning models are not starved of output budget
+  - `LLM_REASONING_MODEL`: optional `"1"`/`"true"` override forcing OpenAI reasoning-model parameter translation (in addition to automatic model-name prefix detection for `o1`, `o3`, `o4`, `gpt-5`)
+  - `LLM_REASONING_EFFORT`: optional `"low" | "medium" | "high"` forwarded as `reasoning_effort` for OpenAI reasoning models
+  - `LLM_ANTHROPIC_THINKING_BUDGET`: optional positive int enabling Anthropic extended thinking (`thinking: {"type": "enabled", "budget_tokens": N}`)
+- **Proxy handling**: Bypass environment proxies (`ProxyHandler({})`) for `127.0.0.1` / `localhost` loopback URLs, and respect standard environment proxies for remote HTTPS endpoints.
+- **Public API**:
+  - `chat(messages, *, model=None, temperature=None, max_tokens=None, seed=None, json_schema=None, tools=None) -> dict` returning `{"content": str, "eval_count": int | None, "prompt_eval_count": int | None, "done_reason": str, "tool_calls": list[dict]}`.
+  - `list_models() -> list[dict]` returning `[{"name": str, "id": str}]` (falling back to `[LLM_MODEL]` if `/v1/models` fails on a custom proxy while `LLM_MODEL` is configured).
+  - `strip_thinking(text: str) -> str` removing `<think>...</think>` blocks and any unclosed leading `<think>...` block.
+  - `log_fallback(mode: str, model: str, reason: str)` emitting a structured warning on the `chess_coach` logger.
 
-### 2. Request & response translation for `LLM_API=openai`
-- Headers: `Content-Type: application/json`, plus `Authorization: Bearer <LLM_API_KEY>` when `LLM_API_KEY` is non-empty.
-- `chat` -> `POST /v1/chat/completions`:
-  - Map `options.temperature` -> `temperature`, `options.seed` -> `seed`, `options.num_predict` (overridden by `LLM_MAX_TOKENS` if set) -> `max_tokens`.
-  - Drop Ollama-only keys: `options`, `keep_alive`, `num_ctx`, `think`.
-  - Map `format` (dict JSON schema) -> `response_format: {"type": "json_schema", "json_schema": {"name": "chess_coach_response", "strict": True, "schema": schema}}`.
-- Response normalization:
-  - `choices[0].message.content` (default `""` if `None`, stripped of `<think>...</think>`) -> `message.content`
-  - `usage.completion_tokens` -> `eval_count`, `usage.prompt_tokens` -> `prompt_eval_count`, `choices[0].finish_reason` -> `done_reason`.
-- `tags` -> `GET /v1/models`:
-  - Map each `item["id"]` -> `{"name": item["id"], "digest": item.get("digest", item["id"])}`.
+### 2. Provider request & response translation
+- **`LLM_API=ollama`**:
+  - `chat` -> `POST <base>/api/chat` with `stream: False`, `messages`, `model`, `options` (`temperature`, `seed`, `num_predict`), optional `format: json_schema`, optional `tools` (Ollama function format). Does NOT send `think: false`.
+  - `list_models` -> `GET <base>/api/tags`.
+  - Strip `<think>...</think>` from `message.content` and normalize `done_reason`, `eval_count`, `prompt_eval_count`, and `message.tool_calls`.
+- **`LLM_API=openai`**:
+  - Headers: `Content-Type: application/json`, plus `Authorization: Bearer <LLM_API_KEY>` when set.
+  - `chat` -> `POST <base>/v1/chat/completions`:
+    - Standard models: send `max_tokens`, `temperature` (if set), `seed` (if set).
+    - Reasoning models (`is_openai_reasoning_model(model)` — prefix `o1`, `o3`, `o4`, `gpt-5` or `LLM_REASONING_MODEL=1`): send `max_completion_tokens` instead of `max_tokens`, omit `temperature`, and include `reasoning_effort` if `LLM_REASONING_EFFORT` is set.
+    - `json_schema`: send `response_format: {"type": "json_schema", "json_schema": {"name": "chess_coach_response", "strict": True, "schema": json_schema}}`.
+    - `tools`: send `tools: [{"type": "function", "function": {...}}]` (fully exercised in Phase 8).
+  - Normalize `choices[0].message.content` (stripped of `<think>`), `choices[0].finish_reason` -> `done_reason`, `usage.{completion_tokens, prompt_tokens}`, and `choices[0].message.tool_calls`.
+  - `list_models` -> `GET <base>/v1/models`.
+- **`LLM_API=anthropic`**:
+  - Headers: `Content-Type: application/json`, `x-api-key: <LLM_API_KEY>`, `anthropic-version: <ANTHROPIC_VERSION or 2023-06-01>`.
+  - `chat` -> `POST <base>/v1/messages`:
+    - Extract `role == "system"` messages into top-level `system` string (joined with `\n\n`); keep `user`/`assistant` turns in `messages`.
+    - `max_tokens`: resolved from `LLM_MAX_TOKENS`, caller `max_tokens`, or default `1024` (required by Anthropic).
+    - **When `LLM_ANTHROPIC_THINKING_BUDGET` is unset/0 (standard mode)**:
+      - Forward `temperature` if set.
+      - If `json_schema` is set (and no custom `tools`): enforce schema via single forced tool `tools: [{"name": "chess_coach_response", "description": "Return structured chess coaching JSON", "input_schema": json_schema}]` + `tool_choice: {"type": "tool", "name": "chess_coach_response"}`, serializing the returned `tool_use.input` into `content`.
+    - **When `LLM_ANTHROPIC_THINKING_BUDGET > 0` (extended thinking mode)**:
+      - Send `thinking: {"type": "enabled", "budget_tokens": budget}`, omit `temperature`, and bump `max_tokens` to at least `budget + caller_budget` so final answer tokens are never starved.
+      - Do **not** use forced `tool_choice: {"type": "tool"}` (Anthropic rejects forced tool use under extended thinking); instead pass `output_config: {"format": {"type": "json_schema", "schema": json_schema}}` when `json_schema` is requested (and parse text blocks cleanly).
+  - Response normalization: ignore `type == "thinking"` blocks, concatenate `type == "text"` blocks (and run `strip_thinking`), extract `type == "tool_use"` blocks into `tool_calls`, map `usage.{output_tokens, input_tokens}`, and map `stop_reason == "max_tokens"` -> `done_reason = "length"`.
+  - `list_models` -> `GET <base>/v1/models`.
 
-### 3. Request & response translation for `LLM_API=anthropic`
-- Headers: `Content-Type: application/json`, `x-api-key: <LLM_API_KEY>`, `anthropic-version: 2023-06-01` (allow optional `ANTHROPIC_VERSION` override if ever needed, defaulting to `2023-06-01`).
-- `chat` -> `POST /v1/messages`:
-  - Extract any `role == "system"` messages into a single top-level `system` string (joined with `\n\n`); pass remaining `user`/`assistant` messages in `messages`.
-  - Map `options.temperature` -> `temperature` (omit if unset), `options.num_predict` (or `LLM_MAX_TOKENS` if set, with a safe positive fallback e.g. `1024` if neither is provided since Anthropic requires `max_tokens`) -> `max_tokens`.
-  - Drop Ollama-only / unsupported keys: `options`, `keep_alive`, `num_ctx`, `seed`, `think`, `stream`.
-  - **JSON schema (`format`)**: When `format` is a dict JSON schema, attach a single tool definition `tools: [{"name": "chess_coach_response", "description": "Return structured chess coaching JSON", "input_schema": schema}]` with `tool_choice: {"type": "tool", "name": "chess_coach_response"}`. On response, extract the `tool_use` block's `input` dict and `json.dumps()` it into `message.content`.
-    - *Alternative considered*: Anthropic `output_config.format` JSON schema. Forced single-tool `input_schema` is chosen as the primary mechanism because it works consistently across all Claude model generations and proxies while producing guaranteed schema-shaped JSON.
-- Response normalization:
-  - When no `tool_use` block is used, concatenate all `content[]` blocks with `type == "text"` (ignoring `type == "thinking"` blocks), then run the `<think>...</think>` regex stripper and `.strip()`.
-  - `usage.output_tokens` -> `eval_count`, `usage.input_tokens` -> `prompt_eval_count`.
-  - `stop_reason` -> `done_reason`, mapping `"max_tokens"` -> `"length"` so downstream truncation diagnostics work identically across Ollama, OpenAI, and Anthropic.
-- `tags` -> `GET /v1/models`:
-  - Map each `item["id"]` -> `{"name": item["id"], "digest": item.get("digest", item["id"])}`. If `/v1/models` fails on a custom proxy and `LLM_MODEL` is set, `installed_models()` still exposes `[LLM_MODEL]`.
-
-### 4. Preserving thinking mode and token budget (`LLM_MAX_TOKENS`)
-- **Decision**: Do NOT disable thinking mode on `openai` or `anthropic` providers. Drop Ollama's `think` key during translation so servers/models keep their normal thinking behavior, and strip `<think>...</think>` (and exclude Anthropic `thinking` blocks) from `message.content`.
-- **Token budget**: Because thinking models may spend reasoning tokens within `max_tokens` and coaching quality matters more than ultra-low latency, support optional `LLM_MAX_TOKENS` (integer) to override `max_tokens` when set, while keeping caller defaults (`240` in `coach_strategic`, `380`/`420` in `coach_tactical`) unchanged when unset.
-
-### 5. `LLM_MODEL` resolution and plain fallback visibility
-- Expose `default_model()` in `src/preflight.py` reading `os.getenv("LLM_MODEL")`.
-- In `src/web_app.py`: `_default_model()`, `/api/pgn/start`, and `/api/fen/analyze` prefer `LLM_MODEL` when set, falling back to existing `v1`/`v2` defaults only when `LLM_MODEL` is unset. Include `llm_api` and `default_model` in `/api/status` so `src/web_ui.html` never overrides an explicit `LLM_MODEL` on tab switch.
-- Use Python `logging` (`chess_coach` logger) in `coach_strategic()` and `coach_tactical()` to log empty replies, `done_reason == "length"` truncations, model-call exceptions, and verification errors.
-- Return `"fallback": bool` and `"fallback_reason": str` on both `coach_strategic()` and `coach_tactical()`, and display a clear, plain fallback indicator in Play, Hint, PGN, and FEN UI cards whenever `fallback === true`.
+### 3. Standardized fallback visibility & diagnostics
+- Every coaching function in Phases 4–9 checks `done_reason == "length"` and empty stripped `content`, logs a clear warning via `log_fallback(mode, model, reason)` naming the mode, model, token count, and failure/verification errors, and returns `{"fallback": True, "fallback_reason": reason, ...}` so the UI (`src/web_ui.html`) always renders an unmistakable fallback badge/banner.
 
 ## Risks / Trade-offs
 
-- **[Provider-specific `response_format` / `max_tokens` quirks]** → OpenAI reasoning models (e.g. `o1`/`o3`/`gpt-5`) sometimes prefer `max_completion_tokens` or reject `temperature` when reasoning is enabled, and some OpenAI-compatible servers reject `strict: true` in `json_schema`. Keep request translation clean and documented, log HTTP error bodies verbatim so any provider mismatch is immediately visible, and verify against real endpoints during eval.
-- **[240-token cap with thinking enabled in `coach_strategic()`]** → Reasoning tokens can consume a 240-token budget before the final answer finishes; logging `done_reason == "length"` and empty stripped replies plus providing optional `LLM_MAX_TOKENS` lets users give thinking models plenty of room without breaking zero-env Ollama defaults.
-- **[Anthropic `temperature` + extended thinking]** → Anthropic models with extended thinking enabled require default temperature (omitted or `1`); if a user configures a thinking Claude model, documenting this nuance and keeping error logs verbose avoids silent failures.
+- **[Custom OpenAI-compatible proxies rejecting `strict: true` or `max_completion_tokens`]** → Only switch to `max_completion_tokens` for explicit reasoning-model prefixes or `LLM_REASONING_MODEL=1`, and include full HTTP status + response body in raised exceptions so provider mismatches are immediately visible in server logs.
+- **[Extended thinking consuming the entire `max_tokens` budget]** → Bumping `max_tokens` above `LLM_ANTHROPIC_THINKING_BUDGET`, honoring `LLM_MAX_TOKENS`, and logging `done_reason == "length"` / empty stripped replies prevents silent truncation.

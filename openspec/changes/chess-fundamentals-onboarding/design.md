@@ -2,30 +2,30 @@
 
 ## Context
 
-See `proposal.md` for motivation. By Phase 6, the app already has:
-- Multi-provider LLM support (Phase 1)
-- Local SQLite persistence (`src/storage.py::CoachStore` with `lesson_progress` and `learner_profile.onboarding_completed`, Phase 2)
-- Plan mode, Socratic coaching, and Chat (Phases 3–5)
-- Playable Move Tree and SVG board annotation overlay (`#annotLayer` for `highlight_squares` and `draw_arrows`, Phase 6).
-
-Reusing the existing SVG board and `#annotLayer` lets us deliver a crisp, hands-on chess fundamentals course with minimal new UI code and zero frameworks.
+See `proposal.md` for motivation. This is Phase 9 of the greenfield chess teaching system. By Phase 9 we have:
+- `src/engine.py` (`AnalysisEngine`, `OpponentEngine`, Phase 1)
+- `src/llm.py` (multi-provider LLM + fallback visibility, Phase 2)
+- `src/storage.py` (`CoachStore` with `lesson_progress` and `learner_profile`, Phase 3)
+- Runnable Play app with SVG board, `animatePieceGlide`, and pawn promotion picker (`src/web_app.py` + `src/web_ui.html`, Phase 4)
+- Plan mode, Socratic coaching, Chat, Move Tree, and `#annotLayer` visual overlays (Phases 5–8)
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Make every lesson exercise 100% deterministic in `python-chess` (goals expressed as pure Python predicates: reach target square, capture target piece, escape check safely, deliver checkmate, perform castling/en passant/promotion).
-- Keep lessons completely isolated from the active Play game (`session.board` is never touched during lessons).
-- Deliver immediate, friendly feedback offline without an LLM, with optional warm LLM elaboration when a provider is configured.
-- Provide a clean handoff into a first real game against the lowest Stockfish rung (`Beginner` / adaptive starter ~600–800).
+- Keep every lesson exercise White-to-move for consistent beginner orientation and 100% deterministic in `python-chess`.
+- Visually demonstrate special-rule context where it matters (e.g. animating Black's 2-square pawn advance on En Passant exercise load so the learner sees *why* en passant is legal right now).
+- Keep lessons completely isolated from the active Play game (`session.board` is never mutated during lessons).
+- Deliver immediate friendly feedback offline without an LLM, with optional warm `src/llm.py` elaboration when configured.
+- Let experienced users skip fundamentals cleanly and pick an optional starting skill band (`Beginner ~800`, `Casual ~1100`, `Club ~1450`, `Strong ~1800`) seeded into `learner_profile.estimated_elo` with high placement `rating_rd`.
 
 **Non-Goals:**
-- Full tactical puzzle database (Lichess puzzles, spaced repetition decks) — those can be a later change if desired.
-- Restyling the app or adding audio/gamification badges.
+- Large tactical puzzle database or spaced-repetition decks.
+- Audio effects or gamified streaks/leaderboards.
 
 ## Decisions
 
-### 1. Declarative lesson & exercise catalog (`src/lessons.py`)
-- Define 11 compact, focused lessons (2–3 quick interactive exercises each, ~25–30 total exercises, completable in one sitting or across sessions):
+### 1. Declarative White-to-move lesson & exercise catalog (`src/lessons.py`)
+- Define 11 compact, focused White-to-move lessons (2–3 quick interactive exercises each, ~25–30 total exercises):
   1. `pawn`: Pawn advances & diagonal captures
   2. `rook`: Ranks & files
   3. `bishop`: Diagonals & color complexes
@@ -33,25 +33,30 @@ Reusing the existing SVG board and `#annotLayer` lets us deliver a crisp, hands-
   5. `knight`: L-shape & jumping over pieces
   6. `king`: One-square steps & never stepping into check
   7. `castling`: Kingside & queenside castling for king safety
-  8. `promotion`: Promoting a pawn on the 8th rank
-  9. `en-passant`: Capturing en passant immediately after a two-square advance
-  10. `check`: Getting out of check (capture, block, move king)
-  11. `checkmate-stalemate`: Delivering checkmate vs avoiding stalemate
+  8. `promotion`: Promoting a pawn on the 8th rank (using the shared Q/R/B/N promotion picker, including an underpromotion or avoiding-stalemate drill)
+  9. `en-passant`: Capturing en passant immediately after a two-square advance — each exercise includes `setup_fen` + `setup_move_uci` (Black's 2-square pawn advance) so the frontend animates the enemy pawn moving two squares into the final `fen` with the en passant square active!
+  10. `check`: Getting out of check — 3 explicit exercises covering all 3 escapes (capture the attacker, block the line, move the king)
+  11. `checkmate-stalemate`: Delivering checkmate vs. avoiding stalemate
 - **Goal types** (validated deterministically by `python-chess`):
-  - `reach_square`: moved piece lands on one of `target_squares` (and optionally is not immediately captured if `safe_only: true`).
-  - `capture_square`: legal capture targeting `target_square` (or `is_en_passant` for en passant).
+  - `reach_square`: moved piece lands on one of `target_squares` (optionally `safe_only: true`).
+  - `capture_square`: legal capture targeting `target_square` (or `is_en_passant: true`).
   - `castle`: `board.is_castling(move)`.
-  - `promote`: `move.promotion is not None` (optionally avoiding stalemate!).
-  - `escape_check`: any legal move from a checked position matching a specific category (`capture`, `block`, `king`) or any safe escape.
+  - `promote`: `move.promotion is not None` (and `not board_after.is_stalemate()`).
+  - `escape_check`: legal move matching category (`capture`, `block`, `king`) or any safe escape.
   - `checkmate`: `board_after.is_checkmate()`.
-  - `avoid_stalemate`: legal move where `not board_after.is_stalemate()` and `board_after.is_checkmate()` (or maintains winning position).
-- Every exercise includes precomputed `hint_highlights` / `hint_arrows` (derived from `python-chess`, e.g. showing piece reach or target square) rendered via `#annotLayer`.
+  - `avoid_stalemate`: legal move where `not board_after.is_stalemate()` and `board_after.is_checkmate()` (or retains a winning position).
+- Every exercise exposes precomputed `hint_highlights` / `hint_arrows` (rendered via `#annotLayer`) and legal moves map (same shape as Play so the shared SVG board + promotion picker work seamlessly).
 
-### 2. Isolation from Play session state
-- Lesson endpoints (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) operate on stateless/lightweight exercise boards created fresh from the exercise FEN — never touching `ChessCoachSession.board` or `session.history`.
-- Starting the guided first game calls `session.new_game(color="white", level="adaptive" or lowest beginner rung)` and appends a friendly introductory coaching welcome message explaining Plan mode, Hint, and Chat.
+### 2. Onboarding skip with optional starting skill band
+- `POST /api/onboarding/skip` accepts optional `{"starting_band": "beginner" | "casual" | "club" | "strong"}`:
+  - Maps to initial `estimated_elo`: `beginner -> 800`, `casual -> 1100`, `club -> 1450`, `strong -> 1800` (defaulting to `800` if omitted), keeping `rating_rd = 300.0` so Phase 10's adaptive estimator still converges rapidly to the player's true strength.
+  - Sets `onboarding_completed = 1` in SQLite (`learner_profile`).
+
+### 3. Isolation from Play session state & guided first game
+- Lesson endpoints (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) construct fresh `chess.Board(exercise.fen)` instances without touching `ChessCoachSession.board` or `session.history`.
+- Clicking **Play Your First Game** calls `session.new_game(color="white", level="beginner")` (or `"adaptive"` once Phase 10 lands) and appends a concise persisted coach welcome message introducing **Plan**, **Hint**, and **Chat**.
 
 ## Risks / Trade-offs
 
-- **[Invalid or unsolvable custom FENs (e.g., missing enemy king)]** → `python-chess` requires both kings for `board.is_valid()` and legal-move generation. Every lesson FEN MUST include both White and Black kings placed out of the way (or participating in the drill) and be verified by `test_lessons.py` (`board.is_valid()` + at least one move passing the goal predicate).
-- **[Onboarding banner annoying experienced users]** → Show the onboarding modal/card only when `learner_profile.onboarding_completed == 0`, with a single-click **"I already know the rules — Play now"** button that permanently dismisses it in SQLite while keeping **Learn** available in the tab bar.
+- **[Invalid or unsolvable custom FENs]** → `python-chess` requires both kings for `board.is_valid()`. Every exercise FEN (and every En Passant `setup_fen` + `setup_move_uci` transition) MUST be verified in `src/test_lessons.py` (`board.is_valid()`, White to move, and >= 1 legal move passing the goal predicate).
+- **[Onboarding prompt getting in the way of returning players]** → Displayed only when `learner_profile.onboarding_completed == 0`, permanently dismissed in SQLite on skip or completion while keeping **Learn** accessible in the tab bar anytime.

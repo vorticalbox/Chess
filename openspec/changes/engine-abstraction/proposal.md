@@ -2,22 +2,25 @@
 
 ## Why
 
-Stockfish UCI plumbing is currently spread across `src/test_stockfish.py` (`engine_path`, `pack`, `delta`), `src/iterations.py` (`search`), `src/web_app.py` (raw `SimpleEngine.popen_uci`, `coach_engine`, `opp_engine`, `engine_lock`, `opp_lock`, `LEVELS`), and `src/studio_analysis.py`. Introducing a small, thread-safe engine abstraction before building Plan Mode, Socratic Hints, Move Tree Forking, and Adaptive Difficulty decouples all teaching modules from raw `python-chess` UCI internals, enables fast unit tests with fake engines, and makes swapping or adding opponent engines straightforward later.
+Building an interactive chess teacher from scratch benefits from isolating all Stockfish UCI process management, search/evaluation normalization, move grading, and opponent play behind small, thread-safe interfaces from Phase 1. Establishing `src/engine.py` first gives every downstream teaching module (Core Play, Plan Mode, Socratic Hints, Plan Chat, Move Tree Forking, and Adaptive Difficulty) a single verified boundary over `python-chess` and Stockfish, enables fast deterministic unit tests using fake engines, and keeps alternative opponent engines cleanly pluggable later.
 
 ## What Changes
 
-- Create `src/engine.py` defining clean protocol/base interfaces and Stockfish implementations for two distinct roles:
-  - **`AnalysisEngine` (`StockfishAnalysisEngine`)**: thread-safe full-strength analysis operations (`top_moves`, `evaluate_move`, `evaluate_board`, `null_move_threat`, `name`, `close`) wrapping existing `search` (`src/iterations.py`) and `pack` / `delta` (`src/test_stockfish.py`) behind an internal lock.
-  - **`OpponentEngine` (`StockfishOpponentEngine`)**: thread-safe strength-configurable opponent operations (`configure`, `play_move`, `close`) supporting both static `LEVELS` and custom Elo/MultiPV configs needed by `adaptive-skill-coaching`.
-- Centralize cross-platform Stockfish binary discovery (`STOCKFISH` env var, `engines/` directory across Windows/macOS/Linux, and `PATH`) and clean process teardown inside `src/engine.py`.
-- Refactor `ChessCoachSession` in `src/web_app.py` to accept injectable `analysis_engine` and `opponent_engine` instances (defaulting to the Stockfish implementations), removing direct raw `SimpleEngine` / lock boilerplate from Play routes while keeping existing `studio_analysis.py` callers compatible.
-- Provide a lightweight reusable `FakeAnalysisEngine` / `FakeOpponentEngine` test helper in tests so downstream features can be unit-tested deterministically without spawning Stockfish processes when not needed, while keeping real Stockfish integration tests intact.
+- Initialize project basics: `requirements.txt` (declaring `python-chess`) and `.gitignore` (ignoring Python caches, virtualenvs, and local SQLite state files under `state/`).
+- Create `src/engine.py` defining clean protocol interfaces, shared evaluation/grading helpers, and Stockfish UCI implementations for two distinct roles:
+  - **`AnalysisEngine` (`StockfishAnalysisEngine`)**: thread-safe full-strength analysis operations (`top_moves`, `evaluate_move`, `evaluate_board`, `null_move_threat`, `name`, `close`) behind an internal `RLock`, always operating on board copies.
+  - **`OpponentEngine` (`StockfishOpponentEngine`)**: thread-safe strength-configurable opponent operations (`configure`, `play_move`, `close`) behind an internal `Lock`, supporting both named preset `LEVELS` (`beginner` through `max`) and custom Elo/Skill/depth/MultiPV soft-selection configurations required by `adaptive-skill-coaching`.
+- Provide shared deterministic chess-evaluation helpers in `src/engine.py`:
+  - `find_stockfish(explicit=None)`: cross-platform Stockfish binary discovery (`explicit` path, `STOCKFISH` env var, `engines/` directory across Windows/macOS/Linux, and `PATH`).
+  - `pack_score`, `eval_delta`, `classify_move`: White-POV / side-to-move score packing, centipawn-loss calculation, and deterministic move grading (`best`, `excellent`, `good`, `inaccuracy`, `mistake`, `blunder`).
+  - `line_frames(board, uci_moves)`: precomputed FEN/SAN/last-move frame lists for non-destructive board replay in the frontend.
+- Provide lightweight reusable `FakeAnalysisEngine` and `FakeOpponentEngine` test doubles so downstream phases can be unit-tested deterministically without spawning Stockfish processes when not needed, while keeping real Stockfish integration tests intact.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `chess-engine-abstraction`: Thread-safe `AnalysisEngine` and `OpponentEngine` protocols with Stockfish UCI implementations, cross-platform binary discovery, dependency injection into `ChessCoachSession`, and fake-engine testability.
+- `chess-engine-abstraction`: Thread-safe `AnalysisEngine` and `OpponentEngine` protocols with Stockfish UCI implementations, cross-platform binary discovery, deterministic move grading and replay-frame helpers, and fake-engine testability.
 
 ### Modified Capabilities
 
@@ -25,7 +28,8 @@ Stockfish UCI plumbing is currently spread across `src/test_stockfish.py` (`engi
 
 ## Impact
 
-- **Backend**: New `src/engine.py`, refactored engine wiring in `src/web_app.py` (and thin compatibility adapter for `src/studio_analysis.py` if needed).
-- **Downstream specs**: `plan-mode-engine`, `plan-coach-and-socratic-hints`, `plan-conversation-and-branches`, `game-forking-and-coach-ui-tools`, and `adaptive-skill-coaching` consume `AnalysisEngine` and `OpponentEngine` rather than raw `chess.engine.SimpleEngine`.
-- **Tests**: New `src/test_engine.py` (covering real Stockfish wrapper behavior, thread-safety, null-move check guard, binary discovery, clean shutdown, and fake-engine injection into `ChessCoachSession`), plus verifying all 55 existing tests pass unchanged.
-- **Out of Scope**: Rewriting `src/iterations.py`'s search algorithm, bundling Stockfish binaries, or implementing a Maia engine (now cleanly pluggable later via `OpponentEngine`).
+- **Project setup**: New `requirements.txt`, `.gitignore`.
+- **Backend**: New `src/engine.py`.
+- **Downstream specs**: `core-play-app`, `plan-mode-engine`, `plan-coach-and-socratic-hints`, `plan-conversation-and-branches`, `game-forking-and-coach-ui-tools`, and `adaptive-skill-coaching` all consume `AnalysisEngine`, `OpponentEngine`, and the shared grading/frame helpers from `src/engine.py`.
+- **Tests**: New `src/test_engine.py` (covering real Stockfish wrapper behavior when available, board immutability, thread-safety, null-move check guard, binary discovery, custom MultiPV opponent selection, clean shutdown, move grading, and fake engines).
+- **Out of Scope**: Bundling Stockfish binaries or implementing a Maia engine (kept cleanly pluggable via `OpponentEngine`).

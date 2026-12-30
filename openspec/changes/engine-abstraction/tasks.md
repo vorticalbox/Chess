@@ -1,14 +1,11 @@
 # Tasks: Chess Engine Abstraction Layer
 
-## 1. Engine Protocols and Stockfish Implementations
+## 1. Project Foundation and Engine Protocols
 
-- [ ] 1.1 Create `src/engine.py` defining `AnalysisEngine` and `OpponentEngine` protocols, cross-platform `find_stockfish()` discovery, `StockfishAnalysisEngine` (wrapping `search` and `pack` with internal `RLock`, preserving `"iteration"` metadata, implementing `top_moves`, `evaluate_move`, `evaluate_board`, `null_move_threat`, and idempotent `close()`), and `StockfishOpponentEngine` (internal lock, `configure`, `play_move` supporting both preset `LEVELS` and custom configs, and idempotent `close()`). Verify with unit tests in `src/test_engine.py` covering board immutability, check-safe `null_move_threat`, thread-safety, and clean shutdown.
+- [ ] 1.1 Create `requirements.txt` (declaring `python-chess`) and `.gitignore` (ignoring `__pycache__/`, `*.pyc`, `.venv/`, `state/*.db`, `state/*.db-wal`, `state/*.db-shm`, and local env files).
+- [ ] 1.2 Create `src/engine.py` defining `AnalysisEngine` and `OpponentEngine` protocols, cross-platform `find_stockfish()`, score helpers (`pack_score`, `eval_delta`, `classify_move`, `line_frames`), preset `LEVELS`, `StockfishAnalysisEngine` (internal `RLock`, `top_moves`, `evaluate_move`, `evaluate_board`, check-safe `null_move_threat`, idempotent `close()`), and `StockfishOpponentEngine` (internal `Lock`, `configure`, `play_move` supporting both preset `LEVELS` and custom Elo/Skill/MultiPV soft-selection configs, idempotent `close()`).
 
-## 2. Session Refactor and Fake Engine Testability
+## 2. Reusable Test Doubles and Verification
 
-- [ ] 2.1 Refactor `ChessCoachSession` and `build_coaching_record` in `src/web_app.py` to accept injectable `analysis_engine` and `opponent_engine` instances (defaulting to Stockfish implementations) and route Play grading, opponent replies, hints, and coaching searches through those interfaces while keeping `PgnReviewManager` and `analyze_fen_position` working cleanly. Verify with fake-engine unit tests in `src/test_engine.py` and existing Stockfish tests in `src/test_web_app.py`.
-
-## 3. Documentation and Verification
-
-- [ ] 3.1 Update `ARCHITECTURE.md` (module map / engine boundary note) to document `src/engine.py`'s `AnalysisEngine` and `OpponentEngine` abstractions.
-- [ ] 3.2 Run the full Python test suite (`python -B -m unittest discover -s src -q`) and JS UI tests (`node src/test_web_ui.cjs`) and confirm zero regressions before stopping for user review.
+- [ ] 2.1 Add reusable `FakeAnalysisEngine` and `FakeOpponentEngine` test helpers (e.g. in `src/test_helpers.py`) and comprehensive tests in `src/test_engine.py` covering `classify_move`, `line_frames`, `find_stockfish`, board immutability, check-safe `null_move_threat`, concurrent thread-safety, custom MultiPV opponent selection, clean idempotent shutdown, and real Stockfish integration tests (when a Stockfish binary is present).
+- [ ] 2.2 Run `python -B -m unittest discover -s src -q` and confirm all Phase 1 tests pass before stopping for user review.

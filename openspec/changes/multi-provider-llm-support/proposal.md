@@ -2,25 +2,25 @@
 
 ## Why
 
-Chess Coach Studio currently hardcodes all runtime LLM requests to local Ollama at `http://127.0.0.1:11434/api/` and hardcodes `chess-coach-qwen35:v1` / `chess-coach-qwen35:v2` model names in the web backend and UI. Because this fork is focused on high-quality chess coaching and teaching rather than sub-second local latency, supporting Ollama, OpenAI (including OpenAI-compatible servers such as oMLX, LM Studio, and vLLM), and Anthropic behind the existing transport layer lets anyone use any model and provider they prefer without rewriting callers.
+Because this greenfield chess teacher prioritizes high-quality coaching and teaching over sub-second local latency, users should be able to point it at local Ollama, OpenAI (including reasoning models such as `o1`/`o3`/`gpt-5` and OpenAI-compatible servers like oMLX, LM Studio, and vLLM), or Anthropic Claude (including optional extended thinking) using zero third-party SDKs. Designing a clean, unified transport (`src/llm.py`) and explicit fallback-visibility contract up front guarantees that every coaching surface (Play move commentary, Plan Coaching, Socratic Hints, Plan Chat, and Lessons) degrades transparently whenever a provider is offline or fails verification.
 
 ## What Changes
 
-- Extend the shared LLM transport in `src/preflight.py` (`local(route, payload)`) to read `LLM_API` (`ollama` default, `openai`, or `anthropic`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, and optional `LLM_MAX_TOKENS`, keeping default behavior identical when unset.
-- Translate Ollama-shaped `chat` and `tags` requests/responses inside `local()` for both `LLM_API=openai` (OpenAI API and OpenAI-compatible servers like oMLX) and `LLM_API=anthropic` (Anthropic Messages API) so all existing callers (`strategic_live.py`, `web_app.py`, `studio_analysis.py`, eval scripts) work unchanged.
-- Preserve thinking mode across `openai` and `anthropic` providers (dropping Ollama's `think` field rather than disabling thinking), while stripping `<think>...</think>` text blocks and ignoring Anthropic `thinking` content blocks so verifiers and the UI receive only the final answer.
-- Log clearly when `coach_strategic()` receives an empty reply or a reply truncated by the token limit (`done_reason == "length"`), and allow `LLM_MAX_TOKENS` to raise the output budget for thinking models without changing default unset behavior.
-- Replace hardcoded `DEFAULT_MODEL` and `chess-coach-qwen35:v2` model-selection checks in `src/web_app.py` and `src/web_ui.html` so `LLM_MODEL` works across Play, PGN Review, and FEN Analyzer.
-- Make fallback responses plainly visible in the UI across Play, Hint, PGN Review, and FEN Analyzer, and log the underlying model-call or verification failure reason on the server.
-- Add fake-HTTP-server unit tests covering all three providers (`ollama`, `openai`, `anthropic`), run `outputs/v2/strategic_dev_100/` against a configured model to inspect raw coaching answers, and document provider setup in `README.md`.
-- Leave `src/teacher.py` untouched (offline training tooling).
+- Create `src/llm.py` providing a zero-SDK stdlib (`urllib.request` + `logging`) multi-provider LLM client reading `LLM_API` (`ollama` default, `openai`, or `anthropic`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, optional `LLM_MAX_TOKENS`, optional `LLM_REASONING_MODEL` / `LLM_REASONING_EFFORT` (for OpenAI reasoning models), and optional `LLM_ANTHROPIC_THINKING_BUDGET` (for Anthropic extended thinking).
+- Support `chat(...)` and `list_models()` uniformly across all three providers (`ollama`, `openai`, `anthropic`), normalizing responses to `{"content", "eval_count", "prompt_eval_count", "done_reason", "tool_calls"}`.
+- Provide first-class compatibility with thinking/reasoning models:
+  - Keep thinking enabled by default (never send a thinking-disable flag); strip `<think>...</think>` text blocks (including unclosed leading `<think>`) and ignore Anthropic `thinking` content blocks before verification or UI display.
+  - For OpenAI reasoning models (`o1*`, `o3*`, `o4*`, `gpt-5*`, or `LLM_REASONING_MODEL=1`), send `max_completion_tokens` instead of `max_tokens`, omit `temperature`, and forward optional `reasoning_effort` when `LLM_REASONING_EFFORT` is set.
+  - For Anthropic extended thinking (`LLM_ANTHROPIC_THINKING_BUDGET > 0`), send `thinking: {"type": "enabled", "budget_tokens": N}`, omit `temperature`, ensure `max_tokens > budget_tokens`, and use Anthropic structured JSON output (`output_config.format` / schema-enforced JSON response) instead of forced `tool_choice: {"type": "tool"}` (which Anthropic rejects when extended thinking is enabled).
+- Emit clear server warning logs on empty stripped replies, token-limit truncations (`done_reason == "length"`), HTTP/timeout errors, and verification rejections, and define the standard fallback payload contract (`fallback: bool`, `fallback_reason: str`) used across all coaching endpoints and UI cards.
+- Add fake-HTTP-server unit tests in `src/test_llm_provider.py` covering all three providers, reasoning-model parameters, extended thinking + JSON schema compatibility, thinking-block stripping, timeouts, and error handling, plus provider setup docs in `README.md`.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `llm-provider-adapter`: Environment-configured Ollama, OpenAI (and OpenAI-compatible), and Anthropic LLM transport, request/response translation, thinking-block cleanup, token-limit diagnostics, and `LLM_MODEL` propagation across backend and UI.
-- `fallback-visibility`: Explicit UI fallback labeling and server-side reason logging whenever an LLM call fails or fails deterministic output verification.
+- `llm-provider-adapter`: Environment-configured Ollama, OpenAI (standard, OpenAI-compatible, and reasoning models), and Anthropic (standard and opt-in extended thinking) LLM transport, request/response normalization, thinking-block cleanup, and token-limit diagnostics.
+- `fallback-visibility`: Standardized `fallback` / `fallback_reason` payload contract and server-side reason logging whenever an LLM call fails or fails deterministic output verification.
 
 ### Modified Capabilities
 
@@ -28,8 +28,8 @@ Chess Coach Studio currently hardcodes all runtime LLM requests to local Ollama 
 
 ## Impact
 
-- **Backend**: `src/preflight.py`, `src/strategic_live.py`, `src/web_app.py`, `src/strategic_eval_any.py` (for missing `digest` in OpenAI/Anthropic `/v1/models` responses).
-- **Frontend**: `src/web_ui.html` (model default/tab-switch handling and plain fallback banners/badges).
-- **Tests & Eval**: New fake-HTTP-server test module (e.g. `src/test_llm_provider.py`) covering Ollama, OpenAI, and Anthropic, updated UI/app regression tests, and `outputs/v2/strategic_dev_100/` run against the configured model.
-- **Docs**: `README.md` environment-variable and provider-configuration reference (Ollama, OpenAI / oMLX, Anthropic).
-- **Out of Scope**: `src/teacher.py`, UI restyling, model fine-tuning, third-party provider SDK dependencies, and Plan mode (deferred to Phases 2–4).
+- **Backend**: New `src/llm.py`.
+- **Downstream specs**: `core-play-app`, `plan-coach-and-socratic-hints`, `plan-conversation-and-branches`, `game-forking-and-coach-ui-tools`, and `chess-fundamentals-onboarding` all call `src/llm.py` and follow its `fallback` / `fallback_reason` contract.
+- **Tests**: New `src/test_llm_provider.py` using local `ThreadingHTTPServer` fakes for `ollama`, `openai`, and `anthropic`.
+- **Docs**: `README.md` environment-variable and provider-configuration reference (Ollama, OpenAI / reasoning models / oMLX, Anthropic / extended thinking).
+- **Out of Scope**: Third-party provider SDK dependencies (`openai`, `anthropic`, `httpx`), SSE streaming, and model fine-tuning.

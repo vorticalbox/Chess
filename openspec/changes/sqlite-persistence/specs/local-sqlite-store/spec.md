@@ -2,46 +2,42 @@
 
 ## Purpose
 
-Provides zero-dependency local SQLite persistence for games, playable move-tree branches, saved plans, lesson progress, learner skill profile, and verified coaching metrics so teaching state endures across app restarts.
+Provides zero-dependency local SQLite persistence (`src/storage.py`) for games, playable move-tree branches, saved plans, chat messages, lesson progress, learner skill profile, and verified coaching metrics so teaching state endures across app restarts.
 
 ## ADDED Requirements
 
 ### Requirement: Automatic SQLite initialization and schema migrations
-The backend MUST store persistent state in a local SQLite database using Python's built-in `sqlite3` module (default path `data/chess_coach.db`, overridable via `CHESS_COACH_DB`, supporting `:memory:` for tests). On startup, it MUST create the parent directory if missing, enable WAL journaling and foreign keys, and apply idempotent versioned schema migrations automatically.
+The backend MUST store persistent state in a local SQLite database using Python's built-in `sqlite3` module (default path `state/chess_coach.db`, overridable via `CHESS_COACH_DB`, supporting `:memory:` for tests). On startup, it MUST create the parent directory if missing, enable WAL journaling (for file-backed DBs) and foreign keys, and apply idempotent versioned schema migrations automatically.
 
 #### Scenario: First launch creates database cleanly
-- **WHEN** the application starts and no SQLite file exists at `CHESS_COACH_DB`
-- **THEN** the database file and all required tables (`learner_profile`, `games`, `game_branches`, `plan_branches`, `coaching_metrics`, `lesson_progress`) are created automatically with a default learner profile
+- **WHEN** `CoachStore` initializes and no SQLite file exists at `CHESS_COACH_DB`
+- **THEN** the database file and all required tables (`learner_profile`, `games`, `game_branches`, `plan_branches`, `chat_messages`, `coaching_metrics`, `lesson_progress`) are created automatically with a seeded default learner profile
 
 #### Scenario: Restart against existing database is idempotent
-- **WHEN** the application restarts against an already-initialized SQLite database
+- **WHEN** `CoachStore` re-initializes against an already-initialized SQLite database
 - **THEN** schema migration completes cleanly without data loss or duplicate seed rows
 
-### Requirement: Durable game, branch, and plan persistence across restarts
-Every Play game move, undo, saved plan branch (with player note and verified verdict), and playable move-tree fork MUST be persisted to SQLite so restarting the server preserves the full game state and allows resuming or reopening any saved game.
+### Requirement: Durable game, branch, plan, and chat persistence across restarts
+`CoachStore` MUST persist games (`active`, `completed`, `abandoned`), mainline and forked `game_branches`, `(game_id, branch_id, ply_index)`-anchored `plan_branches` (with player notes and verified verdicts), and per-game `chat_messages` (with role, position metadata, `ui_actions`, and fallback flags) so closing and reopening the store preserves the full state and `latest_active_game()` locates the latest unfinished game for automatic startup resume.
 
-#### Scenario: Restart preserves active game and plans
-- **WHEN** a player plays moves and checks a plan with a note, restarts the server, and loads the app
-- **THEN** the saved game, its move history, its forks, and its saved plan branches with notes remain intact and retrievable via `GET /api/games` and `POST /api/games/load`
+#### Scenario: Close and reopen preserves full game, branches, plans, and chat
+- **WHEN** a game with forks, saved plan branches, and chat messages is persisted to a file-backed `CoachStore`, closed, and reopened
+- **THEN** `latest_active_game()` and `load_game()` return the exact game metadata, branches, plans, and ordered chat messages intact
 
-#### Scenario: Resuming a past game restores board and branches cleanly
-- **WHEN** the player selects a previously saved game via `POST /api/games/load`
-- **THEN** the active session loads that game's board position, move history, forks, and plan branches, increments `generation`, and returns the complete session state
+#### Scenario: Deleting a sandbox fork cascades to fork-anchored plans
+- **WHEN** a non-mainline `game_branch` that contains saved `plan_branches` is deleted
+- **THEN** foreign-key cascade deletes those fork-anchored plans while preserving the mainline and all other forks
 
 ### Requirement: Learner profile, verified metrics, and lesson progress storage
-The store MUST persist the local learner's skill profile (estimated rating, confidence, adaptive mode toggle, current Stockfish target level, onboarding status), per-game/per-plan deterministic Stockfish metrics and recurring mistake categories, and per-lesson completion state, exposing a read-only summary at `GET /api/profile`.
+`CoachStore` MUST persist the local learner's skill profile (`estimated_elo`, `rating_rd`, `adaptive_enabled`, target level config, `onboarding_completed`, `focus_summary`), deterministic Stockfish `coaching_metrics` (`move_grade`, `plan_check`, `game_summary` with `loss_cp`, `grade_code`, and `motif`), and per-lesson `lesson_progress`, with rolling-window query helpers for adaptive skill estimation and profile summaries.
 
-#### Scenario: Recording verified coaching metrics
-- **WHEN** a move is graded or a plan is checked by Stockfish and `python-chess`
-- **THEN** the store records the deterministic metrics (centipawn loss, grade, hold/break status, oversight category) linked to that game and updates the learner's persistent history
-
-#### Scenario: Fetching learner profile summary
-- **WHEN** a client requests `GET /api/profile`
-- **THEN** the backend returns the persisted learner rating estimate, adaptive settings, completed lessons count, games played, and top recurring coaching focus areas
+#### Scenario: Recording and querying verified coaching metrics
+- **WHEN** graded move metrics and plan check metrics are recorded for one or more games
+- **THEN** `CoachStore` returns them in chronological / rolling-window order linked to their games alongside learner profile summary counts
 
 ### Requirement: Safe local-only storage without accounts
-SQLite persistence MUST require no user login or external database service, MUST serialize concurrent HTTP worker writes cleanly without `database is locked` failures under normal use, and MUST keep local `.db` files ignored by Git.
+SQLite persistence MUST require no user login or external database service, MUST serialize concurrent worker writes cleanly via internal locking and SQLite busy timeout without `database is locked` failures under normal use, and MUST keep local `.db` files ignored by Git.
 
-#### Scenario: Concurrent requests write safely
-- **WHEN** simultaneous Play, Plan, and PGN requests access the store through `ThreadingHTTPServer`
+#### Scenario: Concurrent threads write safely
+- **WHEN** multiple threads concurrently save moves, chat messages, and metrics through `CoachStore`
 - **THEN** serialized connections and SQLite busy timeout prevent lock errors and preserve data integrity
