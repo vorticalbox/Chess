@@ -25,12 +25,12 @@ The Play tab MUST list saved plan branches alongside the move history (anchored 
 - **THEN** the UI opens that plan's note, move-by-move verdict, and clickable replay frames (starting from the move-11 FEN) on the preview board while leaving the live game position untouched
 
 ### Requirement: PGN export with plan variations and safe leaf comments
-The session's PGN export MUST include saved plan branches anchored before played moves as standard PGN variations (`( ... )`) with sanitized `{ ... }` comments recording the player's note and verified verdict, and MUST record leaf-anchored plans (where no real move has been played yet) as PGN comments on the leaf node without turning a planned line into a mainline move, producing valid PGN parseable by `chess.pgn.read_game()`.
+The session's PGN export MUST include saved plan branches anchored before played moves as standard PGN variations (`( ... )`) with sanitized `{ ... }` comments recording the player's note and verified verdict, and MUST record leaf-anchored plans (where no real move has been played yet) as PGN comments on the leaf node without turning a planned line into a mainline move, producing valid PGN parseable by `corentings/chess/v3` PGN parser.
 
 #### Scenario: Exporting a game with a mid-game saved plan and note
 - **WHEN** a game has a saved plan `Qxf1+ Kh2 Ng4+` anchored before a played move 19 with note `"keep checking"` and the player copies/exports the PGN
-- **THEN** the exported PGN contains `( 19... Qxf1+ 20. Kh2 Ng4+ )` as a variation off the mainline node with a comment containing the player's note and verdict, and `chess.pgn.read_game()` parses it cleanly
+- **THEN** the exported PGN contains `( 19... Qxf1+ 20. Kh2 Ng4+ )` as a variation off the mainline node with a comment containing the player's note and verdict, and `corentings/chess/v3` PGN parser parses it cleanly
 
 #### Scenario: Exporting a game with a leaf-anchored saved plan
 - **WHEN** the player checks a plan at the current end of the game before committing a real move and exports PGN
-- **THEN** the mainline move sequence remains uncorrupted, the leaf node carries a sanitized PGN comment recording the planned line and verdict, and `chess.pgn.read_game()` parses it cleanly
+- **THEN** the mainline move sequence remains uncorrupted, the leaf node carries a sanitized PGN comment recording the planned line and verdict, and `corentings/chess/v3` PGN parser parses it cleanly

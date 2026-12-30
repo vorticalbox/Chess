@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Teaches beginners how chess pieces move, capture, and follow special rules through hands-on White-to-move `python-chess`-validated board exercises with SQLite progress tracking, transitioning smoothly into a guided first game against lowest-strength Stockfish while allowing experienced players to skip and pick an initial skill band.
+Teaches beginners how chess pieces move, capture, and follow special rules through hands-on White-to-move `corentings/chess/v3`-validated board exercises with SQLite progress tracking, transitioning smoothly into a guided first game against lowest-strength Stockfish while allowing experienced players to skip and pick an initial skill band.
 
 ## ADDED Requirements
 
 ### Requirement: Complete White-to-move piece-movement and rules curriculum
-The backend MUST provide an ordered 11-lesson White-to-move fundamentals curriculum covering all six piece types (Pawn, Rook, Bishop, Queen, Knight, King) plus essential rules (Castling, Pawn Promotion, En Passant, Check's three escapes — capture, block, king move — and Checkmate vs Stalemate). Every exercise MUST be defined by a valid FEN verified deterministically with `python-chess`.
+The backend MUST provide an ordered 11-lesson White-to-move fundamentals curriculum covering all six piece types (Pawn, Rook, Bishop, Queen, Knight, King) plus essential rules (Castling, Pawn Promotion, En Passant, Check's three escapes — capture, block, king move — and Checkmate vs Stalemate). Every exercise MUST be defined by a valid FEN verified deterministically with `corentings/chess/v3`.
 
 #### Scenario: Listing curriculum with persisted progress
 - **WHEN** the client calls `GET /api/lessons`
@@ -15,10 +15,10 @@ The backend MUST provide an ordered 11-lesson White-to-move fundamentals curricu
 
 #### Scenario: All curriculum exercises are legal, White-to-move, and solvable
 - **WHEN** automated tests load the full curriculum
-- **THEN** every exercise FEN satisfies `board.is_valid()`, is White-to-move, validates any En Passant `setup_fen` + `setup_move_uci` transition, and has at least one legal move satisfying its goal predicate
+- **THEN** every exercise FEN parses cleanly as a valid `corentings/chess/v3` position, is White-to-move, validates any En Passant `setup_fen` + `setup_move_uci` transition, and has at least one legal move satisfying its goal predicate
 
 ### Requirement: Interactive hands-on move validation, special-rule UX, and visual guidance
-While practicing a lesson exercise, the player MUST make moves directly on the SVG board (using the shared promotion picker for Promotion exercises, and seeing Black's 2-square pawn push animated on En Passant exercises), with `POST /api/lessons/step` validating legality and goal completion via `python-chess`, returning immediate deterministic feedback plus visual annotation highlights/arrows, and persisting completion to SQLite without touching any active Play game.
+While practicing a lesson exercise, the player MUST make moves directly on the SVG board (using the shared promotion picker for Promotion exercises, and seeing Black's 2-square pawn push animated on En Passant exercises), with `POST /api/lessons/step` validating legality and goal completion via `corentings/chess/v3`, returning immediate deterministic feedback plus visual annotation highlights/arrows, and persisting completion to SQLite without touching any active Play game.
 
 #### Scenario: Completing a knight or promotion exercise
 - **WHEN** the player moves the knight to a valid target square (or promotes a pawn via the shared Q/R/B/N picker in the Promotion lesson)

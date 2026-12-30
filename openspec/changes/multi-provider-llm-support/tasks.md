@@ -1,14 +1,14 @@
 # Tasks: Multi-Provider LLM Support (Ollama, OpenAI, Anthropic)
 
-## 1. Environment-Driven Multi-Provider Adapter
+## 1. Multi-Provider CoachLLM Adapter over Laravel Go AI SDK
 
-- [ ] 1.1 Implement the multi-provider LLM transport with environment helpers (`LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_REASONING_MODEL`, `LLM_REASONING_EFFORT`, `LLM_ANTHROPIC_THINKING_BUDGET`), `strip_thinking()`, `log_fallback()`, `list_models()`, and `chat()` across `ollama`, `openai` (standard + reasoning-model `max_completion_tokens`/omitted `temperature`/optional `reasoning_effort` + `response_format` JSON schema), and `anthropic` (top-level `system`, `x-api-key` + `anthropic-version`, forced-tool JSON schema in standard mode, opt-in extended thinking with `output_config.format` JSON schema compatibility, `thinking`-block exclusion, and `max_tokens` -> `length` normalization).
+- [ ] 1.1 Implement the `CoachLLM` adapter over `go.laravel.com/ai` with environment configuration (`LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_REASONING_MODEL`, `LLM_REASONING_EFFORT`, `LLM_ANTHROPIC_THINKING_BUDGET`), `StripThinking()`, `LogFallback()` (`log/slog`), `ListModels()`, and `Chat()` across `ollama`, `openai` (standard + OpenAI-compatible + reasoning-model `max_completion_tokens`/omitted `temperature`/optional `reasoning_effort` + JSON schema), and `anthropic` (standard + opt-in extended thinking with `output_config.format` JSON schema compatibility, `thinking`-block exclusion, and `max_tokens` -> `length` normalization).
 
-## 2. Fake-HTTP-Server Unit Tests and Diagnostics
+## 2. Unit Tests and Diagnostics
 
-- [ ] 2.1 Add comprehensive unit tests using a local `ThreadingHTTPServer` covering all three providers (`ollama`, `openai`, `anthropic`): standard chat (asserting thinking is never disabled), OpenAI reasoning-model parameter translation (`o3`/`gpt-5`/`LLM_REASONING_MODEL=1`), Anthropic extended thinking + JSON schema compatibility, standard Anthropic forced-tool JSON schema, `<think>` stripping (closed and unclosed) and Anthropic `thinking` content-block filtering, `LLM_MAX_TOKENS` override, `list_models()`, auth headers, HTTP 4xx/5xx error propagation, request timeouts, invalid `LLM_API`, and `log_fallback()` output (`assertLogs`).
+- [ ] 2.1 Add comprehensive `go test -race` unit tests using `net/http/httptest` servers and `go.laravel.com/ai` fakes covering all three providers (`ollama`, `openai`, `anthropic`): standard chat (asserting thinking is never disabled), OpenAI reasoning-model parameter translation (`o3`/`gpt-5`/`LLM_REASONING_MODEL=1`), Anthropic extended thinking + JSON schema compatibility, `<think>` stripping (closed and unclosed) and Anthropic `thinking` content-block filtering, `LLM_MAX_TOKENS` override, `ListModels()`, auth headers, HTTP 4xx/5xx error propagation, context timeouts, invalid `LLM_API`, and structured `LogFallback()` output.
 
 ## 3. Documentation and Verification
 
 - [ ] 3.1 Document all `LLM_*` environment variables in project documentation with ready-to-run examples for Ollama, OpenAI (including reasoning models), oMLX / OpenAI-compatible servers, and Anthropic (standard and extended thinking).
-- [ ] 3.2 Run the Python test suite and confirm all Phase 1–2 tests pass before stopping for user review.
+- [ ] 3.2 Run `go test -race ./...` and confirm all Phase 1–2 tests pass before stopping for user review.

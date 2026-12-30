@@ -40,8 +40,8 @@ The Play tab Move History MUST display the mainline and all forked branches clea
 - **THEN** the fork and its fork-anchored plans are deleted from SQLite cleanly without affecting the mainline or sibling forks, returning to the mainline if the deleted fork was active
 
 ### Requirement: Exporting the full playable move tree to PGN
-The session's PGN export MUST serialize the mainline together with all playable forks and saved plan branches (anchored on either mainline or forks) as valid nested PGN variations (`( ... )`) with branch labels and notes in `{ ... }` comments (using leaf comments where no move follows on a branch), parseable by `chess.pgn.read_game()`.
+The session's PGN export MUST serialize the mainline together with all playable forks and saved plan branches (anchored on either mainline or forks) as valid nested PGN variations (`( ... )`) with branch labels and notes in `{ ... }` comments (using leaf comments where no move follows on a branch), parseable by `corentings/chess/v3` PGN parser.
 
 #### Scenario: Round-trip PGN export with multiple forks and plans
 - **WHEN** a game has a mainline, two playable forks rooted at move 6, and a saved plan inside fork A, and the player exports PGN
-- **THEN** `chess.pgn.read_game()` parses the entire nested tree cleanly with accurate labels and comments
+- **THEN** `corentings/chess/v3` PGN parser parses the entire nested tree cleanly with accurate labels and comments

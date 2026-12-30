@@ -6,7 +6,7 @@ A complete chess teacher should welcome absolute beginners as well as experience
 
 ## What Changes
 
-- Implement a curated, White-to-move, `python-chess`-validated 11-lesson fundamentals curriculum covering all six pieces (Pawn, Rook, Bishop, Queen, Knight, King) plus essential rules and endings (Castling, Pawn Promotion using the shared promotion picker, En Passant with an animated opponent 2-square pawn advance on exercise load, Check & 3 Escapes, Checkmate vs Stalemate).
+- Implement a curated, White-to-move, `corentings/chess/v3`-validated 11-lesson fundamentals curriculum covering all six pieces (Pawn, Rook, Bishop, Queen, Knight, King) plus essential rules and endings (Castling, Pawn Promotion using the shared promotion picker, En Passant with an animated opponent 2-square pawn advance on exercise load, Check & 3 Escapes, Checkmate vs Stalemate).
 - Add lesson and onboarding HTTP routes (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) persisted to SQLite (`lesson_progress` and `learner_profile`) via `CoachStore`.
 - Support an optional `starting_band` (`beginner` ~800, `casual` ~1100, `club` ~1450, `strong` ~1800) on `POST /api/onboarding/skip` so experienced players who skip fundamentals don't have to grind placement games from 800 Elo.
 - Add a lightweight **Learn** tab and first-launch onboarding prompt in the web UI reusing the existing SVG board, pawn promotion picker, piece-glide animation, and SVG annotation overlay (`highlight_squares`, `draw_arrows`) with immediate deterministic feedback (plus optional warm LLM phrasing, working completely offline with templates when no LLM is running).
@@ -16,7 +16,7 @@ A complete chess teacher should welcome absolute beginners as well as experience
 
 ### New Capabilities
 
-- `fundamentals-curriculum`: Interactive White-to-move `python-chess`-validated piece-movement and rules lessons with visual board highlights, animated En Passant setup, shared promotion picker, persistent SQLite progress, skip + optional starting skill band picker, and guided launch into a first game against lowest Stockfish.
+- `fundamentals-curriculum`: Interactive White-to-move `corentings/chess/v3`-validated piece-movement and rules lessons with visual board highlights, animated En Passant setup, shared promotion picker, persistent SQLite progress, skip + optional starting skill band picker, and guided launch into a first game against lowest Stockfish.
 
 ### Modified Capabilities
 

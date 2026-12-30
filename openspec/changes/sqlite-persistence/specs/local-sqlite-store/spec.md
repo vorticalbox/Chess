@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Provides zero-dependency local SQLite persistence (`CoachStore`) for games, playable move-tree branches, saved plans, chat messages, lesson progress, learner skill profile, and verified coaching metrics so teaching state endures across app restarts.
+Provides local SQLite persistence (`CoachStore`) built on Laravel Go's SQLite driver, migrations, and typed Go models for games, playable move-tree branches, saved plans, chat messages, lesson progress, learner skill profile, and verified coaching metrics so teaching state endures across app restarts.
 
 ## ADDED Requirements
 
 ### Requirement: Automatic SQLite initialization and schema migrations
-The backend MUST store persistent state in a local SQLite database using Python's built-in `sqlite3` module (defaulting to a local git-ignored state directory, overridable via `CHESS_COACH_DB`, supporting `:memory:` for tests). On startup, it MUST create the parent directory if missing, enable WAL journaling (for on-disk databases) and foreign keys, and apply idempotent versioned schema migrations automatically.
+The backend MUST store persistent state in a local SQLite database via Laravel Go's SQLite driver and migrations (defaulting to a local git-ignored state directory, overridable via `CHESS_COACH_DB`, supporting isolated `:memory:` / temporary databases for tests). On startup, it MUST create the parent directory if missing, enable WAL journaling (for on-disk databases) and foreign keys, and apply idempotent schema migrations automatically.
 
 #### Scenario: First launch creates database cleanly
 - **WHEN** `CoachStore` initializes and no SQLite database exists at `CHESS_COACH_DB`
@@ -18,11 +18,11 @@ The backend MUST store persistent state in a local SQLite database using Python'
 - **THEN** schema migration completes cleanly without data loss or duplicate seed rows
 
 ### Requirement: Durable game, branch, plan, and chat persistence across restarts
-`CoachStore` MUST persist games (`active`, `completed`, `abandoned`), mainline and forked `game_branches`, `(game_id, branch_id, ply_index)`-anchored `plan_branches` (with player notes and verified verdicts), and per-game `chat_messages` (with role, position metadata, `ui_actions`, and fallback flags) so closing and reopening the store preserves the full state and `latest_active_game()` locates the latest unfinished game for automatic startup resume.
+`CoachStore` MUST persist games (`active`, `completed`, `abandoned`), mainline and forked `game_branches`, `(game_id, branch_id, ply_index)`-anchored `plan_branches` (with player notes and verified verdicts), and per-game `chat_messages` (with role, position metadata, `ui_actions`, and fallback flags) so closing and reopening the store preserves the full state and `LatestActiveGame` locates the latest unfinished game for automatic startup resume.
 
 #### Scenario: Close and reopen preserves full game, branches, plans, and chat
 - **WHEN** a game with forks, saved plan branches, and chat messages is persisted to an on-disk `CoachStore`, closed, and reopened
-- **THEN** `latest_active_game()` and `load_game()` return the exact game metadata, branches, plans, and ordered chat messages intact
+- **THEN** `LatestActiveGame` and `LoadGame` return the exact game metadata, branches, plans, and ordered chat messages intact
 
 #### Scenario: Deleting a sandbox fork cascades to fork-anchored plans
 - **WHEN** a non-mainline `game_branch` that contains saved `plan_branches` is deleted
@@ -36,8 +36,8 @@ The backend MUST store persistent state in a local SQLite database using Python'
 - **THEN** `CoachStore` returns them in chronological / rolling-window order linked to their games alongside learner profile summary counts
 
 ### Requirement: Safe local-only storage without accounts
-SQLite persistence MUST require no user login or external database service, MUST serialize concurrent worker writes cleanly via internal locking and SQLite busy timeout without `database is locked` failures under normal use, and MUST keep local SQLite artifacts excluded from version control.
+SQLite persistence MUST require no user login or external database service, MUST handle concurrent HTTP goroutine writes cleanly without `SQLITE_BUSY` / lock failures under normal use, and MUST keep local SQLite artifacts excluded from version control.
 
-#### Scenario: Concurrent threads write safely
-- **WHEN** multiple threads concurrently save moves, chat messages, and metrics through `CoachStore`
-- **THEN** serialized connections and SQLite busy timeout prevent lock errors and preserve data integrity
+#### Scenario: Concurrent goroutines write safely
+- **WHEN** multiple goroutines concurrently save moves, chat messages, and metrics through `CoachStore` under `go test -race`
+- **THEN** transactions and SQLite busy timeout prevent lock errors and preserve data integrity

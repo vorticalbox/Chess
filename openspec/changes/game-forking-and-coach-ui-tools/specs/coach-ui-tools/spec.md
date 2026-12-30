@@ -7,11 +7,11 @@ Gives the coach LLM validated visual board-demonstration tools (auto-rendered sq
 ## ADDED Requirements
 
 ### Requirement: Unified tool-calling transport across all three LLM providers
-The shared LLM transport MUST translate tool definitions and normalize returned `tool_calls` (`[{"name", "arguments"}]`) consistently across `ollama`, `openai`, and `anthropic` (including reasoning and extended-thinking modes) without adding third-party SDK dependencies.
+`CoachLLM` (powered by `go.laravel.com/ai`) MUST translate tool definitions and normalize returned `ToolCalls` (`[]ToolCall{Name, Arguments}`) consistently across `ollama`, `openai`, and `anthropic` (including reasoning and extended-thinking modes).
 
 #### Scenario: Tool call normalized across providers
-- **WHEN** `chat()` is called with `tools` under `LLM_API=ollama`, `LLM_API=openai`, or `LLM_API=anthropic` and the model invokes `highlight_squares`
-- **THEN** the adapter returns a normalized `tool_calls` list containing `{"name": "highlight_squares", "arguments": {...}}` alongside any text `content`
+- **WHEN** `CoachLLM.Chat()` is called with `Tools` under `LLM_API=ollama`, `LLM_API=openai`, or `LLM_API=anthropic` and the model invokes `highlight_squares`
+- **THEN** the adapter returns a normalized `ToolCalls` slice containing `{Name: "highlight_squares", Arguments: ...}` alongside any text `Content`
 
 ### Requirement: Visual board-demonstration toolset and activation behavior
 The coach MUST have access to four visual UI actions delivered as structured `ui_actions`:
@@ -31,8 +31,8 @@ The coach MUST have access to four visual UI actions delivered as structured `ui
 - **WHEN** the player says `"I'm torn between trying Na5 or Bd3"` and the coach invokes `open_fork`
 - **THEN** the UI renders a one-click **"Try this fork"** button without forcibly switching the board until clicked, and clicking it creates and opens the sandbox fork without touching the mainline
 
-### Requirement: Deterministic python-chess validation and mainline protection
-Every coach UI tool call MUST be validated deterministically by `python-chess` before reaching the UI: invalid square names and illegal moves MUST be rejected and logged, `show_line` sequences MUST be legal from their starting FEN, and no tool call MUST EVER commit moves on or mutate the real mainline game.
+### Requirement: Deterministic Go chess validation and mainline protection
+Every coach UI tool call MUST be validated deterministically by `corentings/chess/v3` before reaching the UI: invalid square names and illegal moves MUST be rejected and logged, `show_line` sequences MUST be legal from their starting FEN, and no tool call MUST EVER commit moves on or mutate the real mainline game.
 
 #### Scenario: Hallucinated illegal move in show_line rejected
 - **WHEN** the LLM calls `show_line` containing an illegal move for the current board
@@ -43,7 +43,7 @@ Every coach UI tool call MUST be validated deterministically by `python-chess` b
 - **THEN** the mainline board FEN and move stack remain completely unchanged
 
 ### Requirement: Socratic non-leakage enforcement on visual tools
-Whenever Socratic non-spoiling mode is active (`allow_answer=False` in chat, hints, or plan Nudge/Pointer), the backend MUST reject any tool call that reveals the hidden best move — including highlighting or drawing an arrow to/along a hidden best move, animating it in `show_line`, or seeding `open_fork` with an unmentioned best move. In Play **Hints**, visual highlights/arrows MUST additionally obey the strict ban on all top-3 MultiPV destination squares and candidate player piece squares.
+Whenever Socratic non-spoiling mode is active (`allow_answer=false` in chat, hints, or plan Nudge/Pointer), the backend MUST reject any tool call that reveals the hidden best move — including highlighting or drawing an arrow to/along a hidden best move, animating it in `show_line`, or seeding `open_fork` with an unmentioned best move. In Play **Hints**, visual highlights/arrows MUST additionally obey the strict ban on all top-3 MultiPV destination squares and candidate player piece squares.
 
 #### Scenario: Coach tries to draw an arrow for the hidden best move
 - **WHEN** `allow_answer` is `false` in the `c6` test position (hidden best move `Qxe5`) and the LLM invokes `draw_arrows([{"from": "e7", "to": "e5"}])` or `show_line(["Qxe5"])`

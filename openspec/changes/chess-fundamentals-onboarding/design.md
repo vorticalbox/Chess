@@ -2,19 +2,19 @@
 
 ## Context
 
-This is Phase 9 of the greenfield chess teaching system. By Phase 9 we have:
+This is Phase 9 of the greenfield Go + Laravel Go chess teaching system. By Phase 9 we have:
 - `AnalysisEngine` and `OpponentEngine` (Phase 1)
-- Multi-provider LLM transport + fallback visibility (Phase 2)
+- Multi-provider `CoachLLM` adapter over `go.laravel.com/ai` + fallback visibility (Phase 2)
 - `CoachStore` with `lesson_progress` and `learner_profile` (Phase 3)
-- Runnable Play app with SVG board, piece-glide animation, and pawn promotion picker (Phase 4)
+- Runnable Laravel Go + Inertia/React/TypeScript Play app with SVG board, piece-glide animation, and pawn promotion picker (Phase 4)
 - Plan mode, Socratic coaching, Chat, Move Tree, and the SVG annotation overlay (Phases 5–8)
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Keep every lesson exercise White-to-move for consistent beginner orientation and 100% deterministic in `python-chess`.
+- Keep every lesson exercise White-to-move for consistent beginner orientation and 100% deterministic in Go (`corentings/chess/v3`).
 - Visually demonstrate special-rule context where it matters (e.g. animating Black's 2-square pawn advance on En Passant exercise load so the learner sees *why* en passant is legal right now).
-- Keep lessons completely isolated from the active Play game (`session.board` is never mutated during lessons).
+- Keep lessons completely isolated from the active Play game (the live session board is never mutated during lessons).
 - Deliver immediate friendly feedback offline without an LLM, with optional warm LLM elaboration when configured.
 - Let experienced users skip fundamentals cleanly and pick an optional starting skill band (`Beginner ~800`, `Casual ~1100`, `Club ~1450`, `Strong ~1800`) seeded into `learner_profile.estimated_elo` with high placement `rating_rd`.
 
@@ -37,14 +37,14 @@ This is Phase 9 of the greenfield chess teaching system. By Phase 9 we have:
   9. `en-passant`: Capturing en passant immediately after a two-square advance — each exercise includes `setup_fen` + `setup_move_uci` (Black's 2-square pawn advance) so the frontend animates the enemy pawn moving two squares into the final `fen` with the en passant square active.
   10. `check`: Getting out of check — 3 explicit exercises covering all 3 escapes (capture the attacker, block the line, move the king)
   11. `checkmate-stalemate`: Delivering checkmate vs. avoiding stalemate
-- **Goal types** (validated deterministically by `python-chess`):
+- **Goal types** (validated deterministically by `corentings/chess/v3`):
   - `reach_square`: moved piece lands on one of `target_squares` (optionally `safe_only: true`).
-  - `capture_square`: legal capture targeting `target_square` (or `is_en_passant: true`).
-  - `castle`: `board.is_castling(move)`.
-  - `promote`: `move.promotion is not None` (and `not board_after.is_stalemate()`).
+  - `capture_square`: legal capture targeting `target_square` (or en passant capture).
+  - `castle`: legal kingside or queenside castling move.
+  - `promote`: legal promotion move (and resulting position is not stalemate).
   - `escape_check`: legal move matching category (`capture`, `block`, `king`) or any safe escape.
-  - `checkmate`: `board_after.is_checkmate()`.
-  - `avoid_stalemate`: legal move where `not board_after.is_stalemate()` and `board_after.is_checkmate()` (or retains a winning position).
+  - `checkmate`: resulting position is checkmate.
+  - `avoid_stalemate`: legal move where resulting position is not stalemate and delivers checkmate (or retains a winning position).
 - Every exercise exposes precomputed `hint_highlights` / `hint_arrows` (rendered via the SVG annotation overlay) and legal moves map (same shape as Play so the shared SVG board + promotion picker work seamlessly).
 
 ### 2. Onboarding skip with optional starting skill band
@@ -53,10 +53,10 @@ This is Phase 9 of the greenfield chess teaching system. By Phase 9 we have:
   - Sets `onboarding_completed = 1` in SQLite (`learner_profile`).
 
 ### 3. Isolation from Play session state & guided first game
-- Lesson endpoints (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) construct fresh `chess.Board(exercise.fen)` instances without touching `ChessCoachSession.board` or `session.history`.
-- Clicking **Play Your First Game** calls `session.new_game(color="white", level="beginner")` (or `"adaptive"` once Phase 10 lands) and appends a concise persisted coach welcome message introducing **Plan**, **Hint**, and **Chat**.
+- Lesson endpoints (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) construct fresh `corentings/chess/v3` positions from `exercise.FEN` without touching `ChessCoachSession`'s active board or move history.
+- Clicking **Play Your First Game** calls `session.NewGame("white", "beginner")` (or `"adaptive"` once Phase 10 lands) and appends a concise persisted coach welcome message introducing **Plan**, **Hint**, and **Chat**.
 
 ## Risks / Trade-offs
 
-- **[Invalid or unsolvable custom FENs]** → `python-chess` requires both kings for `board.is_valid()`. Every exercise FEN (and every En Passant `setup_fen` + `setup_move_uci` transition) MUST be verified by automated curriculum tests (`board.is_valid()`, White to move, and >= 1 legal move passing the goal predicate).
+- **[Invalid or unsolvable custom FENs]** → `corentings/chess/v3` validates position legality and both kings. Every exercise FEN (and every En Passant `setup_fen` + `setup_move_uci` transition) MUST be verified by automated `go test` curriculum tests (valid position, White to move, and >= 1 legal move passing the goal predicate).
 - **[Onboarding prompt getting in the way of returning players]** → Displayed only when `learner_profile.onboarding_completed == 0`, permanently dismissed in SQLite on skip or completion while keeping **Learn** accessible in the tab bar anytime.

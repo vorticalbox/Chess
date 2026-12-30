@@ -2,18 +2,18 @@
 
 ## Why
 
-A great chess teacher does not just describe lines in prose — when a student is torn between two ideas, the teacher says *"okay, let's try both of them"* by branching from the position, playing each idea out, and pointing directly at squares, threats, and lines on the board. Adding SQLite-persisted interactive game forking in the Play move history and validated visual UI tools for the coach LLM turns the app into a hands-on interactive chess classroom while preserving strict `python-chess` + Stockfish grounding and Socratic non-spoiling rules.
+A great chess teacher does not just describe lines in prose — when a student is torn between two ideas, the teacher says *"okay, let's try both of them"* by branching from the position, playing each idea out, and pointing directly at squares, threats, and lines on the board. Adding SQLite-persisted interactive game forking in the Play move history and validated visual UI tools for the coach LLM turns the app into a hands-on interactive chess classroom while preserving strict `corentings/chess/v3` + Stockfish grounding and Socratic non-spoiling rules.
 
 ## What Changes
 
 - Upgrade the Play tab **Move History** into an interactive, SQLite-persisted playable move tree (`MoveTree` backed by `CoachStore` `game_branches`) supporting **Fork from here** at any ply (creating labeled sandbox branches such as `"Try Na5"` vs `"Try Bd3"`), switching freely between the mainline and any fork without losing earlier lines, playing against `OpponentEngine` or planning inside any fork, and exporting the full nested move tree (mainline + playable forks + plans anchored inside either mainline or forks) to valid PGN variations.
-- Complete unified tool-calling support across `ollama`, `openai`, and `anthropic` inside the multi-provider LLM transport (stdlib HTTP only, zero third-party SDKs, compatible with Phase 2's reasoning/thinking modes) so the coach LLM can return structured UI demonstration actions alongside its message.
-- Expose four deterministic, `python-chess`-validated visual UI tools:
+- Complete unified tool-calling support across `ollama`, `openai`, and `anthropic` inside `CoachLLM` (powered by `go.laravel.com/ai`, compatible with Phase 2's reasoning/thinking modes) so the coach LLM can return structured UI demonstration actions alongside its message.
+- Expose four deterministic, `corentings/chess/v3`-validated visual UI tools:
   - `highlight_squares`: auto-render square highlights on the board (e.g. hanging pieces, key squares, punishing piece) — also available for non-leaking threat highlights on Play **Hints**.
   - `draw_arrows`: auto-render SVG arrows on the board (e.g. attack lines, diagonals, pins, threats).
   - `show_line`: auto-animate a validated legal move sequence once on the preview board when the coach reply arrives (with step/replay/return controls attached to the chat message, cleanly cancellable by any user board interaction, never mutating the live game).
   - `open_fork`: render a one-click **"Try this fork: <label>"** button in the chat message so the user explicitly chooses when to switch the board into a labeled sandbox fork from the current position.
-- Enforce deterministic validation and Socratic non-leakage on all tool calls: illegal moves/squares are rejected by `python-chess`, mainline state can never be mutated by a tool, and while `allow_answer=False`, tools cannot reveal or point to hidden best moves (or any top-3 destination square in Hints).
+- Enforce deterministic validation and Socratic non-leakage on all tool calls: illegal moves/squares are rejected by `corentings/chess/v3`, mainline state can never be mutated by a tool, and while `allow_answer=false`, tools cannot reveal or point to hidden best moves (or any top-3 destination square in Hints).
 - Ensure graceful degradation when a model does not support tool calling or no LLM is running (deterministic highlights/arrows/replay actions from verified engine facts).
 
 ## Capabilities
