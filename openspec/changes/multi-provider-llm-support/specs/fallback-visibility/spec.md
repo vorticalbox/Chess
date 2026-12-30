@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Ensures that whenever an LLM call fails, returns an empty/truncated reply, or is rejected by deterministic verification, the server logs the exact reason clearly and every coaching response carries an explicit fallback contract that the UI renders plainly.
+Ensures that whenever an LLM call fails, returns an empty/truncated reply, or is rejected by deterministic verification, the server logs the exact reason clearly via structured logging (`log/slog`) and every coaching response carries an explicit fallback contract that the React UI renders plainly.
 
 ## ADDED Requirements
 
@@ -19,15 +19,15 @@ Whenever any coaching, plan-coaching, hint, chat, or lesson response is produced
 
 #### Scenario: Grounded LLM response succeeds
 - **WHEN** the LLM returns a response that passes verification
-- **THEN** `fallback` is `false`, `fallback_reason` is `""` (or `null`), and the UI does not display the fallback warning indicator
+- **THEN** `fallback` is `false`, `fallback_reason` is `""`, and the UI does not display the fallback warning indicator
 
 ### Requirement: Server-side logging of empty, truncated, failed, and rejected replies
-Whenever a model call fails, returns an empty string after thinking-block stripping, is truncated by the token limit (`done_reason == "length"`), or is rejected by deterministic verification, the backend MUST emit a warning log entry via `chess_coach` recording the mode, model name, token count (when available), and exact failure or verification errors.
+Whenever a model call fails, returns an empty string after thinking-block stripping, is truncated by the token limit (`DoneReason == "length"`), or is rejected by deterministic verification, the backend MUST emit a structured warning log entry (`log/slog`) recording the mode, model name, token count (when available), and exact failure or verification errors.
 
 #### Scenario: Truncated or empty reply logged clearly
-- **WHEN** a provider returns `done_reason == "length"` or an empty stripped reply
-- **THEN** a warning log entry is emitted containing the coaching mode, model identifier, token count, and truncation/empty reason
+- **WHEN** a provider returns `DoneReason == "length"` or an empty stripped reply
+- **THEN** a structured warning log entry is emitted containing the coaching mode, model identifier, token count, and truncation/empty reason
 
 #### Scenario: Verification rejection logged
 - **WHEN** deterministic verification rejects a model reply and switches to fallback text
-- **THEN** a warning log entry is emitted containing the mode, model identifier, and the list of verification errors
+- **THEN** a structured warning log entry is emitted containing the mode, model identifier, and the list of verification errors

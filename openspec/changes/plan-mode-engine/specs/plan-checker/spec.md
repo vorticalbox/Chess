@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Deterministically evaluates a player's hypothetical 1–8 ply move sequence against `AnalysisEngine` and `python-chess` on a board copy, returning structured per-ply verdicts, refutation facts, break-point detection, and LLM-free plain-English templates.
+Deterministically evaluates a player's hypothetical 1–8 ply move sequence against `AnalysisEngine` and `corentings/chess/v3` on a board copy, returning structured per-ply verdicts, refutation facts, break-point detection, and LLM-free plain-English templates.
 
 ## ADDED Requirements
 
@@ -22,18 +22,18 @@ The backend MUST expose `POST /api/plan/check` accepting `generation`, `moves` (
 - **THEN** the checker evaluates it cleanly, records a `plan_check` metric in `CoachStore`, and leaves the live board FEN, move history, session generation, and `OpponentEngine` completely unchanged
 
 ### Requirement: Engine abstraction and board isolation
-Plan checking MUST operate exclusively on a copy of the session board (preserving prior move stack for last-moved-piece detection) and MUST perform all engine queries through `AnalysisEngine` (`top_moves`, `evaluate_move`) and the shared `classify_move` / `line_frames` helpers.
+Plan checking MUST operate exclusively on a copy of the session board (preserving prior move stack for last-moved-piece detection) and MUST perform all engine queries through `AnalysisEngine` (`TopMoves`, `EvaluateMove`) and the shared `ClassifyMove` / `LineFrames` helpers.
 
 #### Scenario: Board copy preserves last-move context
 - **WHEN** the plan checker analyzes a plan starting from a position where the opponent just moved a piece
 - **THEN** the board copy preserves that last move while never pushing or popping moves on the real session board
 
 ### Requirement: User move evaluation and punishing-piece facts
-For each of the player's moves in the plan, the checker MUST return its grade, centipawn loss against the best move, and—whenever the move loses meaningful value—the refuting reply, follow-up engine line, net material change, and `python-chess` facts naming the punishing piece, its origin square, and whether it was the last piece to move.
+For each of the player's moves in the plan, the checker MUST return its grade, centipawn loss against the best move, and—whenever the move loses meaningful value—the refuting reply, follow-up engine line, net material change, and `corentings/chess/v3` facts naming the punishing piece, its origin square, and whether it was the last piece to move.
 
 #### Scenario: User move hangs a piece to a recently moved pawn
 - **WHEN** Black plans `Qxf1+, Kh2, Ng4+` from `r3r1k1/ppQ2ppp/5n2/3P4/8/2Pb3P/P2B1PP1/q4NK1 b - - 0 19`
-- **THEN** `Qxf1+` and `Kh2` are accepted as sound, `Ng4+` is flagged as losing to `hxg4` with net material loss of a knight, and `python-chess` facts identify the punishing pawn on `h3` (and report `was_last_to_move` when move history shows `h2h3`)
+- **THEN** `Qxf1+` and `Kh2` are accepted as sound, `Ng4+` is flagged as losing to `hxg4` with net material loss of a knight, and `corentings/chess/v3` facts identify the punishing pawn on `h3` (and report `was_last_to_move` when move history shows `h2h3`)
 
 #### Scenario: User move allows a forcing tactic
 - **WHEN** Black plans `f6, Nxe5, fxe5` from `rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2`
@@ -62,7 +62,7 @@ The checker MUST return the first ply where the plan meaningfully breaks (either
 - **THEN** the checker reports `holds: true` and `break_ply: null` even if a move was `good` or `excellent` rather than Stockfish's `#1` choice
 
 ### Requirement: Deterministic template verdicts without an LLM
-The checker MUST return a move-by-move list of plain-English template verdicts and an overall summary built solely from the verified engine and `python-chess` facts so Plan mode works with no LLM server running.
+The checker MUST return a move-by-move list of plain-English template verdicts and an overall summary built solely from the verified engine and `corentings/chess/v3` facts so Plan mode works with no LLM server running.
 
 #### Scenario: No LLM configured or running
 - **WHEN** `/api/plan/check` is called while no LLM server is reachable

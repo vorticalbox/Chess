@@ -7,7 +7,7 @@ Enables multi-turn Play-tab conversation beside the board persisted per game in 
 ## ADDED Requirements
 
 ### Requirement: Grounded side-by-side chat context with SQLite persistence
-The Play tab MUST provide a side-by-side chat box (scrollable message history, text input, and send button) backed by `POST /api/plan/chat` that supplies the coach with the current real board position, the active checked plan (if any), its verified Stockfish/`python-chess` results, and the current position's prior chat turns. Every user message, coach reply, and position-change divider MUST be persisted in SQLite (`chat_messages`) per `game_id` so auto-resuming or reopening a game restores its visible conversation. The LLM MUST NEVER make moves on the real board.
+The Play tab MUST provide a side-by-side chat box (scrollable message history, text input, and send button) backed by `POST /api/plan/chat` that supplies the coach with the current real board position, the active checked plan (if any), its verified Stockfish/`corentings/chess/v3` results, and the current position's prior chat turns. Every user message, coach reply, and position-change divider MUST be persisted in SQLite (`chat_messages`) per `game_id` so auto-resuming or reopening a game restores its visible conversation. The LLM MUST NEVER make moves on the real board.
 
 #### Scenario: Asking a follow-up about a checked plan and surviving restart
 - **WHEN** the player submits a plan that breaks on `Ng4+`, asks in chat `"Wait, why couldn't I take back?"`, and restarts the server
@@ -15,7 +15,7 @@ The Play tab MUST provide a side-by-side chat box (scrollable message history, t
 
 #### Scenario: Chat response verified with labeled fallback
 - **WHEN** the LLM fails verification (after one retry) or no LLM server is reachable during chat
-- **THEN** the backend returns a deterministic fact-based response marked with `fallback: true` and `fallback_reason`, logs it via `log_fallback()`, persists it in `chat_messages`, and labels it plainly in the chat UI
+- **THEN** the backend returns a deterministic fact-based response marked with `fallback: true` and `fallback_reason`, logs it via `LogFallback()`, persists it in `chat_messages`, and labels it plainly in the chat UI
 
 ### Requirement: Socratic teaching without giving away the best move
 By default, plan chat MUST coach the player's reasoning — helping them spot holes in their logic, missed defenders, or overlooked threats — and MUST NOT tell the player what move to play. Unless the player explicitly asks for the answer (or has already unlocked **Answer** for that plan/position), the backend MUST omit the better/best move from the chat LLM prompt and MUST reject any chat reply that leaks it.
@@ -29,7 +29,7 @@ By default, plan chat MUST coach the player's reasoning — helping them spot ho
 - **THEN** the backend unlocks the verified best move in the chat prompt and explains why it works using verified Stockfish facts
 
 ### Requirement: Stockfish verification of user-suggested moves or lines in chat
-Whenever the player's chat message suggests a concrete new move or multi-ply line (in unambiguous SAN or UCI notation, 1–8 plies), the backend MUST parse and verify that move or line on a copy of the real board using `python-chess` and `check_plan()` (`AnalysisEngine`) BEFORE invoking the LLM, passing the verified engine facts to the LLM.
+Whenever the player's chat message suggests a concrete new move or multi-ply line (in unambiguous SAN or UCI notation, 1–8 plies), the backend MUST parse and verify that move or line on a copy of the real board using `corentings/chess/v3` and `CheckPlan()` (`AnalysisEngine`) BEFORE invoking the LLM, passing the verified engine facts to the LLM.
 
 #### Scenario: Player proposes an alternative move in chat
 - **WHEN** the player types `"What about Qxe5 instead?"` in the `c6` test position
@@ -37,7 +37,7 @@ Whenever the player's chat message suggests a concrete new move or multi-ply lin
 
 #### Scenario: Player proposes a multi-move line in chat
 - **WHEN** the player types `"What if I play Qxf1+, Kh2, Rd8?"` in chat
-- **THEN** the backend validates legality and evaluates the entire sequence through `check_plan()` before the coach comments on it
+- **THEN** the backend validates legality and evaluates the entire sequence through `CheckPlan()` before the coach comments on it
 
 #### Scenario: Player proposes an illegal move in chat
 - **WHEN** the player types a clearly parsed move that is illegal in the current position
@@ -52,7 +52,7 @@ If the player's chat message refers to a move or piece ambiguously (for example,
 
 #### Scenario: Disambiguation needed for two identical pieces
 - **WHEN** two rooks can legally reach the same square and the player types `"Rd1"` without file/rank disambiguation
-- **THEN** the backend detects `chess.AmbiguousMoveError`, refuses to guess, and asks the player to clarify or play it on the board
+- **THEN** the backend detects an ambiguous SAN move error, refuses to guess, and asks the player to clarify or play it on the board
 
 ### Requirement: Position-change context clearing with preserved visible history
 When the real board position changes (human plays a move, Stockfish replies, Undo, or branch switch), the backend MUST clear the active LLM chat context sent on future turns while persisting and displaying a clear position-change divider above which earlier messages remain visible.

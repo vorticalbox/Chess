@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Delivers the runnable greenfield Chess Coach web server and interactive SVG Play web UI, integrating the engine abstraction, multi-provider LLM adapter, and SQLite store with interactive Stockfish play, move grading, grounded coaching with fallback visibility, pawn promotion selection, Resign/Draw completion, startup auto-resume, Saved Games browsing, and PGN export.
+Delivers the runnable greenfield Laravel Go Chess Coach web server and Inertia + React + TypeScript SVG Play UI, integrating the Go engine abstraction, `CoachLLM` adapter, and SQLite `CoachStore` with interactive Stockfish play, move grading, grounded coaching with fallback visibility, pawn promotion selection, Resign/Draw completion, startup auto-resume, Saved Games browsing, and PGN export.
 
 ## ADDED Requirements
 
 ### Requirement: Interactive Play session with Stockfish grading and opponent reply
-The backend MUST expose `GET /api/status`, `POST /api/new_game`, `POST /api/move`, `POST /api/move/coach`, and `POST /api/undo` backed by `AnalysisEngine`, `OpponentEngine`, and `CoachStore`. Every human move MUST be validated by `python-chess`, graded via `AnalysisEngine` + `classify_move()`, persisted to SQLite alongside its `coaching_metrics` row, and replied to by `OpponentEngine` when the game remains active. Stale `generation` requests MUST be rejected with HTTP 400.
+The Laravel Go backend MUST expose `GET /` (Inertia Play page), `GET /api/status`, `POST /api/new_game`, `POST /api/move`, `POST /api/move/coach`, and `POST /api/undo` backed by `AnalysisEngine`, `OpponentEngine`, `CoachStore`, and `CoachLLM`. Every human move MUST be validated by `corentings/chess/v3`, graded via `AnalysisEngine` + `ClassifyMove`, persisted to SQLite alongside its `coaching_metrics` row, and replied to by `OpponentEngine` when the game remains active. Stale `generation` requests MUST be rejected with HTTP 400.
 
 #### Scenario: Playing a legal human move and receiving graded feedback + opponent reply
 - **WHEN** the player submits a legal move via `POST /api/move` with the active `generation`
@@ -19,7 +19,7 @@ The backend MUST expose `GET /api/status`, `POST /api/new_game`, `POST /api/move
 
 #### Scenario: Grounded move coaching with plain fallback visibility
 - **WHEN** `POST /api/move/coach` runs while no LLM server is reachable or the LLM fails verification
-- **THEN** the backend returns a deterministic coaching template with `fallback: true` and `fallback_reason`, logs the cause on the server, and the UI displays a plain fallback badge on the coaching card
+- **THEN** the backend returns a deterministic coaching template with `fallback: true` and `fallback_reason`, logs the cause via `log/slog`, and the React UI displays a plain fallback badge on the coaching card
 
 ### Requirement: Explicit Resign and Offer/Claim Draw controls
 The backend and Play UI MUST provide **Resign** (`POST /api/resign`) and **Offer/Claim Draw** (`POST /api/draw`) actions on active games so players can cleanly conclude games for persistent history and adaptive skill updates.
@@ -33,19 +33,19 @@ The backend and Play UI MUST provide **Resign** (`POST /api/resign`) and **Offer
 - **THEN** the game completes with `result: "1/2-1/2"`, persisted to SQLite; otherwise the draw offer is politely declined and the game remains active
 
 ### Requirement: Automatic startup resume and Saved Games browsing
-On startup, `ChessCoachSession` MUST automatically resume the latest `active` game from SQLite when one exists (restoring its board, history, branches, saved plans, and chat log). The backend MUST expose `GET /api/games`, `POST /api/games/load`, and `GET /api/profile`, and the Play UI MUST provide a Saved Games / Resume picker to reopen any past game cleanly.
+On startup, `ChessCoachSession` MUST automatically resume the latest `active` game from SQLite when one exists (restoring its position, history, branches, saved plans, and chat log). The backend MUST expose `GET /api/games`, `POST /api/games/load`, and `GET /api/profile`, and the Play UI MUST provide a Saved Games / Resume picker to reopen any past game cleanly.
 
 #### Scenario: Server restarts while a game is in progress
-- **WHEN** the player plays moves, restarts the server, and opens the Play tab
+- **WHEN** the player plays moves, restarts the server, and opens the Play page
 - **THEN** the server automatically loads the latest `active` game from SQLite with its exact board position and move history intact
 
 #### Scenario: Loading a previously saved game
 - **WHEN** the player selects an older game in the Saved Games picker (`POST /api/games/load`)
 - **THEN** the session loads that game cleanly, increments `generation`, and returns its full state
 
-### Requirement: Valid PGN export and lightweight zero-framework SVG board
-The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `chess.pgn.read_game()`. The Play UI MUST render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default without adding any frontend build tool or framework.
+### Requirement: Valid PGN export and Inertia + React + TypeScript SVG board
+The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `corentings/chess/v3`. The React + TypeScript Play UI MUST render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default while keeping all chess rules on the Go backend.
 
 #### Scenario: Exporting PGN for a played game
 - **WHEN** the player requests `GET /api/pgn` or clicks Copy/Download PGN
-- **THEN** the exported PGN parses cleanly via `chess.pgn.read_game()` with accurate headers, moves, and result
+- **THEN** the exported PGN parses cleanly via `corentings/chess/v3` with accurate headers, moves, and result

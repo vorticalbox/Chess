@@ -2,21 +2,21 @@
 
 ## 1. SQLite-Backed Playable Move Tree and Nested PGN Export
 
-- [ ] 1.1 Implement `MoveTree` with SQLite-persisted branch storage (`main` plus playable forks anchored at `(parent_id, fork_ply)` with labels and root move stacks via `CoachStore` `game_branches`), safe fork-scoped undo, branch switching, cascading branch deletion (cleaning up fork-anchored `plan_branches`), and nested PGN variation export with comments. Verify with move-tree unit tests.
-- [ ] 1.2 Integrate `MoveTree` into `ChessCoachSession`, adding `POST /api/branch/fork`, `POST /api/branch/switch`, and `POST /api/branch/delete`, persisting branches and branch-switch chat dividers to SQLite, incrementing `generation`, resetting `chat_context`, and exposing branch metadata in `session.state()` (restored cleanly on startup auto-resume and `POST /api/games/load`). Verify with backend endpoint tests.
+- [ ] 1.1 Implement `MoveTree` with SQLite-persisted branch storage (`main` plus playable forks anchored at `(parent_id, fork_ply)` with labels and root move stacks via `CoachStore` `game_branches`), safe fork-scoped undo, branch switching, cascading branch deletion (cleaning up fork-anchored `plan_branches`), and nested PGN variation export with comments. Verify with `go test -race` unit tests.
+- [ ] 1.2 Integrate `MoveTree` into `ChessCoachSession` in Laravel Go, adding `POST /api/branch/fork`, `POST /api/branch/switch`, and `POST /api/branch/delete`, persisting branches and branch-switch chat dividers to SQLite, incrementing `generation`, resetting `chatContext`, and exposing branch metadata in `session.State()` (restored cleanly on startup auto-resume and `POST /api/games/load`). Verify with `go test -race` feature tests.
 
 ## 2. Cross-Provider Tool Calling and Validated Coach UI Tools
 
-- [ ] 2.1 Complete `tools` / `tool_calls` translation in the LLM transport `chat()` across `ollama`, `openai`, and `anthropic` (compatible with reasoning and extended-thinking modes). Verify with fake-HTTP-server round-trip unit tests.
-- [ ] 2.2 Implement coach UI tool schemas and deterministic `python-chess` validators for `highlight_squares`, `draw_arrows`, `show_line` (returning `line_frames`), and `open_fork`, plus Socratic non-leakage filtering (including strict top-3 destination-square filtering for Hints), mainline immutability checks, and deterministic offline fallback `ui_actions`. Verify with unit tests.
-- [ ] 2.3 Wire validated `ui_actions` into `POST /api/plan/chat`, `POST /api/plan/coach`, and `POST /api/hint` (persisting chat `ui_actions` in `chat_messages`), with a single follow-up turn if a model returns tool calls with empty prose. Verify with chat and hint tests.
+- [ ] 2.1 Complete `Tools` / `ToolCalls` support in `CoachLLM.Chat()` via `go.laravel.com/ai` across `ollama`, `openai`, and `anthropic` (compatible with reasoning and extended-thinking modes). Verify with `httptest.Server` round-trip unit tests.
+- [ ] 2.2 Implement coach UI tool schemas and deterministic `corentings/chess/v3` validators for `highlight_squares`, `draw_arrows`, `show_line` (returning `LineFrames`), and `open_fork`, plus Socratic non-leakage filtering (including strict top-3 destination-square filtering for Hints), mainline immutability checks, and deterministic offline fallback `ui_actions`. Verify with `go test -race` unit tests.
+- [ ] 2.3 Wire validated `ui_actions` into `POST /api/plan/chat`, `POST /api/plan/coach`, and `POST /api/hint` (persisting chat `ui_actions` in `chat_messages`), with a single follow-up turn if a model returns tool calls with empty prose. Verify with `go test -race` chat and hint tests.
 
 ## 3. Play Tab Move Tree UI and Board Annotation Overlay
 
-- [ ] 3.1 Update the Play tab Move History UI to render mainline and fork branch pills, add **Fork from here** on any move, support switching between mainline and forks, and allow deleting sandbox forks. Verify with frontend UI tests.
-- [ ] 3.2 Add the SVG annotation overlay and square-highlight styling on the board container to auto-render `highlight_squares` and `draw_arrows` (respecting board flip, auto-clearing on move/branch change + manual clear), auto-animate `show_line` once on arrival (cancellable on any user interaction, with persistent step/replay controls in the message), and render click-to-open **"Try this fork"** buttons for `open_fork` wired to `POST /api/branch/fork`. Verify with frontend UI tests.
+- [ ] 3.1 Update the React + TypeScript Play tab Move History UI to render mainline and fork branch pills, add **Fork from here** on any move, support switching between mainline and forks, and allow deleting sandbox forks. Verify with frontend TypeScript tests.
+- [ ] 3.2 Add the SVG annotation overlay and square-highlight styling on `<ChessBoard>` to auto-render `highlight_squares` and `draw_arrows` (respecting board flip, auto-clearing on move/branch change + manual clear), auto-animate `show_line` once on arrival (cancellable on any user interaction, with persistent step/replay controls in the message), and render click-to-open **"Try this fork"** buttons for `open_fork` wired to `POST /api/branch/fork`. Verify with frontend TypeScript tests.
 
 ## 4. Documentation and Phase 8 Verification
 
 - [ ] 4.1 Update project documentation to cover Playable Move Tree Forking and Coach Visual UI Tools.
-- [ ] 4.2 Run the backend and frontend test suites and confirm all Phase 1–8 tests pass cleanly before stopping for user review.
+- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite and confirm all Phase 1–8 tests pass cleanly before stopping for user review.

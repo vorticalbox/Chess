@@ -15,18 +15,18 @@ The backend MUST compute and persist `estimated_elo` (bounded 600–2400) and un
 
 #### Scenario: Resignation and drawn games update rating cleanly while unfinished games do not
 - **WHEN** a learner resigns a game or completes a draw via `POST /api/resign` or `POST /api/draw`, versus starting a new game while an active game is unfinished
-- **THEN** resigned and drawn games run `update_skill_estimate()` with `S = 0.0` / `S = 0.5`, while unfinished games leave `estimated_elo` unchanged
+- **THEN** resigned and drawn games run `UpdateSkillEstimate()` with `S = 0.0` / `S = 0.5`, while unfinished games leave `estimated_elo` unchanged
 
 #### Scenario: Stabilized rating resists single-game noise
 - **WHEN** an established learner with low `rating_rd` plays one outlier game
 - **THEN** `estimated_elo` shifts smoothly without erratic jumps
 
 ### Requirement: Dynamic OpponentEngine tuning slightly above the learner's level
-When Adaptive Difficulty is enabled, the backend MUST configure `OpponentEngine` to target slightly above `estimated_elo` (`+50` to `+120` Elo, eased back toward `+0` to `+30` after consecutive decisive losses so games stay winnable with good thinking), using a calibrated sub-1320 beginner ladder (executed inside `OpponentEngine.play_move()`) below Stockfish's `UCI_Elo` floor and `UCI_LimitStrength`/`UCI_Elo` from 1320 upward.
+When Adaptive Difficulty is enabled, the backend MUST configure `OpponentEngine` to target slightly above `estimated_elo` (`+50` to `+120` Elo, eased back toward `+0` to `+30` after consecutive decisive losses so games stay winnable with good thinking), using a calibrated sub-1320 beginner ladder (executed inside `OpponentEngine.PlayMove()`) below Stockfish's `UCI_Elo` floor and `UCI_LimitStrength`/`UCI_Elo` from 1320 upward.
 
 #### Scenario: Beginner below Stockfish UCI_Elo floor gets a fair stretch opponent
 - **WHEN** a learner's `estimated_elo` is `750` in Adaptive mode
-- **THEN** `build_opponent_config()` passes a calibrated low-strength config (low `Skill Level`, shallow depth, and MultiPV soft selection) to `OpponentEngine` targeting ~830 rather than Stockfish's ~1320 `UCI_Elo` floor
+- **THEN** `BuildOpponentConfig()` passes a calibrated low-strength config (low `Skill Level`, shallow depth, and MultiPV soft selection) to `OpponentEngine` targeting ~830 rather than Stockfish's ~1320 `UCI_Elo` floor
 
 #### Scenario: Intermediate player above 1320 uses UCI_Elo stretch target
 - **WHEN** a learner's `estimated_elo` is `1450` in Adaptive mode

@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Aggregates verified Stockfish and `python-chess` mistake motifs from SQLite into a persistent Learner Focus Profile that guides the Socratic coach to target the player's recurring blind spots and push their thinking up a level.
+Aggregates verified Stockfish and `corentings/chess/v3` mistake motifs from SQLite into a persistent Learner Focus Profile that guides the Socratic coach to target the player's recurring blind spots and push their thinking up a level.
 
 ## ADDED Requirements
 
 ### Requirement: Deterministic recurring blind-spot aggregation
-The backend MUST classify and record verified mistake and plan-break motifs in SQLite (`hung_piece`, `missed_capture`, `missed_defense`, `allowed_mate`, `check_into_capture`, and `hopeful_opponent_move`) using `python-chess` and `AnalysisEngine` facts, and MUST aggregate recent history into a ranked Learner Focus Profile of top recurring blind spots and verified strengths.
+The backend MUST classify and record verified mistake and plan-break motifs in SQLite (`hung_piece`, `missed_capture`, `missed_defense`, `allowed_mate`, `check_into_capture`, and `hopeful_opponent_move`) using `corentings/chess/v3` and `AnalysisEngine` facts, and MUST aggregate recent history into a ranked Learner Focus Profile of top recurring blind spots and verified strengths.
 
 #### Scenario: Recurring hanging-piece pattern surfaced
 - **WHEN** a learner loses pieces to unguarded captures across several games and plans
