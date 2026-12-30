@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provides a zero-SDK, environment-driven LLM transport adapter (`src/llm.py`) supporting Ollama, OpenAI (standard, OpenAI-compatible servers such as oMLX, and reasoning models), and Anthropic (standard and opt-in extended thinking) behind a single normalized `chat()` / `list_models()` contract.
+Provides a zero-SDK, environment-driven LLM transport adapter supporting Ollama, OpenAI (standard, OpenAI-compatible servers such as oMLX, and reasoning models), and Anthropic (standard and opt-in extended thinking) behind a single normalized `chat()` / `list_models()` contract.
 
 ## ADDED Requirements
 

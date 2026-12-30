@@ -40,7 +40,7 @@ When Adaptive Difficulty is enabled, the backend MUST configure `OpponentEngine`
 The Play tab MUST offer **Adaptive** in the difficulty selector alongside all manual preset levels (`Beginner` through `Max`). Selecting a manual level MUST override adaptive targeting cleanly, and finishing an Adaptive game MUST display a plain-English summary of the updated level estimate and next opponent target.
 
 #### Scenario: Manual override respected
-- **WHEN** the player switches `#levelSelect` from **Adaptive** to **Club (1350 Elo)**
+- **WHEN** the player switches the difficulty selector from **Adaptive** to **Club (1350 Elo)**
 - **THEN** the session uses the fixed Club configuration without dynamically overriding it until **Adaptive** is selected again
 
 #### Scenario: Post-game adaptive summary displayed

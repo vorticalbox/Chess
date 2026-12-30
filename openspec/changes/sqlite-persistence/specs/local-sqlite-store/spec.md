@@ -2,16 +2,16 @@
 
 ## Purpose
 
-Provides zero-dependency local SQLite persistence (`src/storage.py`) for games, playable move-tree branches, saved plans, chat messages, lesson progress, learner skill profile, and verified coaching metrics so teaching state endures across app restarts.
+Provides zero-dependency local SQLite persistence (`CoachStore`) for games, playable move-tree branches, saved plans, chat messages, lesson progress, learner skill profile, and verified coaching metrics so teaching state endures across app restarts.
 
 ## ADDED Requirements
 
 ### Requirement: Automatic SQLite initialization and schema migrations
-The backend MUST store persistent state in a local SQLite database using Python's built-in `sqlite3` module (default path `state/chess_coach.db`, overridable via `CHESS_COACH_DB`, supporting `:memory:` for tests). On startup, it MUST create the parent directory if missing, enable WAL journaling (for file-backed DBs) and foreign keys, and apply idempotent versioned schema migrations automatically.
+The backend MUST store persistent state in a local SQLite database using Python's built-in `sqlite3` module (defaulting to a local git-ignored state directory, overridable via `CHESS_COACH_DB`, supporting `:memory:` for tests). On startup, it MUST create the parent directory if missing, enable WAL journaling (for on-disk databases) and foreign keys, and apply idempotent versioned schema migrations automatically.
 
 #### Scenario: First launch creates database cleanly
-- **WHEN** `CoachStore` initializes and no SQLite file exists at `CHESS_COACH_DB`
-- **THEN** the database file and all required tables (`learner_profile`, `games`, `game_branches`, `plan_branches`, `chat_messages`, `coaching_metrics`, `lesson_progress`) are created automatically with a seeded default learner profile
+- **WHEN** `CoachStore` initializes and no SQLite database exists at `CHESS_COACH_DB`
+- **THEN** the database and all required tables (`learner_profile`, `games`, `game_branches`, `plan_branches`, `chat_messages`, `coaching_metrics`, `lesson_progress`) are created automatically with a seeded default learner profile
 
 #### Scenario: Restart against existing database is idempotent
 - **WHEN** `CoachStore` re-initializes against an already-initialized SQLite database
@@ -21,7 +21,7 @@ The backend MUST store persistent state in a local SQLite database using Python'
 `CoachStore` MUST persist games (`active`, `completed`, `abandoned`), mainline and forked `game_branches`, `(game_id, branch_id, ply_index)`-anchored `plan_branches` (with player notes and verified verdicts), and per-game `chat_messages` (with role, position metadata, `ui_actions`, and fallback flags) so closing and reopening the store preserves the full state and `latest_active_game()` locates the latest unfinished game for automatic startup resume.
 
 #### Scenario: Close and reopen preserves full game, branches, plans, and chat
-- **WHEN** a game with forks, saved plan branches, and chat messages is persisted to a file-backed `CoachStore`, closed, and reopened
+- **WHEN** a game with forks, saved plan branches, and chat messages is persisted to an on-disk `CoachStore`, closed, and reopened
 - **THEN** `latest_active_game()` and `load_game()` return the exact game metadata, branches, plans, and ordered chat messages intact
 
 #### Scenario: Deleting a sandbox fork cascades to fork-anchored plans
@@ -36,7 +36,7 @@ The backend MUST store persistent state in a local SQLite database using Python'
 - **THEN** `CoachStore` returns them in chronological / rolling-window order linked to their games alongside learner profile summary counts
 
 ### Requirement: Safe local-only storage without accounts
-SQLite persistence MUST require no user login or external database service, MUST serialize concurrent worker writes cleanly via internal locking and SQLite busy timeout without `database is locked` failures under normal use, and MUST keep local `.db` files ignored by Git.
+SQLite persistence MUST require no user login or external database service, MUST serialize concurrent worker writes cleanly via internal locking and SQLite busy timeout without `database is locked` failures under normal use, and MUST keep local SQLite artifacts excluded from version control.
 
 #### Scenario: Concurrent threads write safely
 - **WHEN** multiple threads concurrently save moves, chat messages, and metrics through `CoachStore`

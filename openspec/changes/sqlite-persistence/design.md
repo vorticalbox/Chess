@@ -2,15 +2,15 @@
 
 ## Context
 
-See `proposal.md` for motivation. This is Phase 3 of the greenfield chess teaching system. Defining the full v1 SQLite schema and `CoachStore` API before building `src/web_app.py` (Phase 4) ensures that games, move-tree forks, saved plan branches, chat messages, lessons, and adaptive skill metrics are persisted from day one with zero in-memory-only throwaway code.
+This is Phase 3 of the greenfield chess teaching system. Defining the full v1 SQLite schema and `CoachStore` API before building the Play web application (Phase 4) ensures that games, move-tree forks, saved plan branches, chat messages, lessons, and adaptive skill metrics are persisted from day one without throwaway in-memory scaffolding.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - Use Python stdlib `sqlite3` exclusively (zero new pip packages).
-- Use `state/chess_coach.db` as the default path (avoids any case-sensitivity issues on macOS/Windows vs Linux and stays cleanly ignored by `.gitignore`).
-- Support `:memory:` and temporary-file DB paths so unit tests remain fast and completely isolated from the user's real database.
-- Keep `CoachStore` thread-safe under `ThreadingHTTPServer`.
+- Store local state in a dedicated git-ignored local directory by default (configurable via `CHESS_COACH_DB`), avoiding OS case-sensitivity collisions.
+- Support `:memory:` and temporary-directory DB paths so unit tests remain fast and completely isolated from the user's real database.
+- Keep `CoachStore` thread-safe under multi-threaded HTTP requests.
 
 **Non-Goals:**
 - Multi-user accounts, authentication, or remote database sync.
@@ -18,8 +18,8 @@ See `proposal.md` for motivation. This is Phase 3 of the greenfield chess teachi
 
 ## Decisions
 
-### 1. Single-file SQLite store (`src/storage.py::CoachStore`)
-- **Path resolution**: Read `CHESS_COACH_DB` env var (default `<repo_root>/state/chess_coach.db`; auto-create parent directory unless `:memory:`).
+### 1. Single-database SQLite store (`CoachStore`)
+- **Path resolution**: Read `CHESS_COACH_DB` env var (defaulting to a local git-ignored state directory; auto-create parent directory unless `:memory:`).
 - **Concurrency**: Maintain a connection guarded by an internal `threading.RLock()` (with `check_same_thread=False`), enabling `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;` (skipping WAL on `:memory:` safely).
 - **Migrations**: Maintain `schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT)` with an ordered list of pure-SQL migration functions applied atomically inside transactions on `CoachStore.__init__()`.
 

@@ -2,13 +2,13 @@
 
 ## Context
 
-See `proposal.md` for motivation. This is Phase 10 of the greenfield chess teaching system. Phase 1 (`src/engine.py`) already exposes `OpponentEngine.play_move(board, config)` supporting both preset `LEVELS` and custom Elo/Skill/depth/MultiPV soft-selection configs, Phase 3 (`src/storage.py`) persists `learner_profile` and `coaching_metrics`, Phase 4 (`src/web_app.py`) supports clean game completions including **Resign** and **Offer/Claim Draw**, and Phase 9 (`src/lessons.py`) can seed an initial `estimated_elo` band when an experienced player skips Fundamentals.
+This is Phase 10 of the greenfield chess teaching system. Phase 1 already exposes `OpponentEngine.play_move(board, config)` supporting both preset `LEVELS` and custom Elo/Skill/depth/MultiPV soft-selection configs, Phase 3 persists `learner_profile` and `coaching_metrics`, Phase 4 supports clean game completions including **Resign** and **Offer/Claim Draw**, and Phase 9 can seed an initial `estimated_elo` band when an experienced player skips Fundamentals.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - Compute all skill ratings, stretch targets, and blind-spot rankings deterministically in Python from Stockfish + `python-chess` metrics (zero LLM math).
-- Deliver a smooth, believable opponent strength curve from ~600 (true post-fundamentals beginner) through 2400+ executed cleanly inside `OpponentEngine` (never leaking raw UCI plumbing into `web_app.py`).
+- Deliver a smooth, believable opponent strength curve from ~600 (true post-fundamentals beginner) through 2400+ executed cleanly inside `OpponentEngine` (never leaking raw UCI plumbing into the web session layer).
 - Update ratings only on completed games (checkmate, stalemate, draw, or resign) so abandoned/paused games never distort the estimate.
 - Give the Socratic coach structured, concise awareness of the player's level and top 2–3 recurring habits without bloating prompts or relaxing non-leakage verification.
 
@@ -19,7 +19,7 @@ See `proposal.md` for motivation. This is Phase 10 of the greenfield chess teach
 
 ## Decisions
 
-### 1. Deterministic Skill Estimator (`src/adaptive.py::update_skill_estimate`)
+### 1. Deterministic Skill Estimator (`update_skill_estimate`)
 - **Trigger**: Runs when a game transitions to `status == "completed"` (`checkmate`, `stalemate`, `resign`, `draw_agreement`, `insufficient_material`, `threefold`, `fifty_move`). Games left `active` (paused/resumable) or deleted/abandoned do NOT trigger win/loss Elo updates (though their per-move and per-plan `coaching_metrics` still feed the rolling Focus Profile).
 - **Inputs per completed game**:
   - Outcome `S in {0.0, 0.5, 1.0}` against opponent `target_elo`.
@@ -42,10 +42,10 @@ See `proposal.md` for motivation. This is Phase 10 of the greenfield chess teach
     - `1150–1319`: `Skill Level 5–6`, `depth 7–8`.
 - **1320+ calibration (`target_elo >= 1320`)**:
   - `UCI_LimitStrength: True`, `UCI_Elo: min(target_elo, 2850)`, `time: 0.15..0.35` (or full-strength `Skill Level 20` + `nodes=250000` above 2400).
-- `AnalysisEngine` ALWAYS remains at full strength for grading, Plan checks, Hints, and Chat!
+- `AnalysisEngine` ALWAYS remains at full strength for grading, Plan checks, Hints, and Chat.
 
 ### 3. Deterministic Blind-Spot Classifier & Focus Profile
-- Classify verified move blunders/mistakes and broken plans using `python-chess` facts already computed by `play_human_move` and `plan_checker`:
+- Classify verified move blunders/mistakes and broken plans using `python-chess` facts already computed by `play_human_move` and `check_plan`:
   - `hung_piece`, `check_into_capture`, `missed_capture`, `allowed_mate`, `hopeful_opponent_move`, `missed_defense`.
 - Rolling window (last 10 games / 50 graded events in SQLite `coaching_metrics`) produces `focus_summary`:
   - `skill_band` (`"Beginner (~750)"`, `"Developing (~1100)"`, `"Club (~1450)"`, etc.)

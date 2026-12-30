@@ -33,7 +33,7 @@ The backend MUST provide an `OpponentEngine` interface (implemented by `Stockfis
 - **THEN** the engine applies that configuration safely, selects a legal candidate move using the configured sampler, and never mutates `board`
 
 ### Requirement: Deterministic move grading and replay-frame helpers
-`src/engine.py` MUST expose deterministic `classify_move(best_score, played_score, same_move)` and `line_frames(board, uci_moves)` helpers built solely on `python-chess` and normalized score dicts.
+The engine abstraction layer MUST expose deterministic `classify_move(best_score, played_score, same_move)` and `line_frames(board, uci_moves)` helpers built solely on `python-chess` and normalized score dicts.
 
 #### Scenario: Move grading thresholds and mate handling
 - **WHEN** `classify_move()` receives best and played scores across exact matches, small inaccuracies, mistakes, blunders, and mate swings
@@ -44,7 +44,7 @@ The backend MUST provide an `OpponentEngine` interface (implemented by `Stockfis
 - **THEN** it returns per-ply `{uci, san, from, to, fen, check_square}` frames while leaving `board` untouched
 
 ### Requirement: Cross-platform engine discovery and clean lifecycle management
-Engine startup MUST resolve the Stockfish binary across Windows, macOS, and Linux (`explicit` path, `STOCKFISH` env var, `engines/` directory, or system `PATH`) with a clear error when missing, and MUST support deterministic `close()` and context-manager teardown without leaking orphan subprocesses.
+Engine startup MUST resolve the Stockfish binary across Windows, macOS, and Linux (`explicit` path, `STOCKFISH` env var, a local project engines directory, or system `PATH`) with a clear error when missing, and MUST support deterministic `close()` and context-manager teardown without leaking orphan subprocesses.
 
 #### Scenario: Engine closes cleanly on shutdown
 - **WHEN** `close()` (or context-manager exit) is called on `StockfishAnalysisEngine` and `StockfishOpponentEngine`

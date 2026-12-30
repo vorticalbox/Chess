@@ -18,7 +18,7 @@ The backend MUST provide an ordered 11-lesson White-to-move fundamentals curricu
 - **THEN** every exercise FEN satisfies `board.is_valid()`, is White-to-move, validates any En Passant `setup_fen` + `setup_move_uci` transition, and has at least one legal move satisfying its goal predicate
 
 ### Requirement: Interactive hands-on move validation, special-rule UX, and visual guidance
-While practicing a lesson exercise, the player MUST make moves directly on the SVG board (using the shared promotion picker for Promotion exercises, and seeing Black's 2-square pawn push animated via `animatePieceGlide` on En Passant exercises), with `POST /api/lessons/step` validating legality and goal completion via `python-chess`, returning immediate deterministic feedback plus `#annotLayer` highlights/arrows, and persisting completion to SQLite without touching any active Play game.
+While practicing a lesson exercise, the player MUST make moves directly on the SVG board (using the shared promotion picker for Promotion exercises, and seeing Black's 2-square pawn push animated on En Passant exercises), with `POST /api/lessons/step` validating legality and goal completion via `python-chess`, returning immediate deterministic feedback plus visual annotation highlights/arrows, and persisting completion to SQLite without touching any active Play game.
 
 #### Scenario: Completing a knight or promotion exercise
 - **WHEN** the player moves the knight to a valid target square (or promotes a pawn via the shared Q/R/B/N picker in the Promotion lesson)
@@ -30,7 +30,7 @@ While practicing a lesson exercise, the player MUST make moves directly on the S
 
 #### Scenario: Making a legal but off-goal move or requesting a hint
 - **WHEN** the player plays a legal move that misses the exercise goal (or clicks lesson hint)
-- **THEN** the backend explains why it missed the goal without mutating any live Play game, returns `#annotLayer` hints, and lets the player retry
+- **THEN** the backend explains why it missed the goal without mutating any live Play game, returns visual highlight/arrow hints, and lets the player retry
 
 #### Scenario: Lessons work with no LLM running
 - **WHEN** a learner completes exercises while no LLM provider is configured or reachable

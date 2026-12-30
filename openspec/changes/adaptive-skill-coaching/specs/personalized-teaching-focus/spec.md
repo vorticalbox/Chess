@@ -18,7 +18,7 @@ The backend MUST classify and record verified mistake and plan-break motifs in S
 - **THEN** the rolling window lowers that motif's priority and records the improvement as a strength
 
 ### Requirement: Level-aware Socratic coaching without breaking non-spoiling rules
-Plan Coaching (`src/plan_coach.py`), Socratic Hints (`src/socratic_hint.py`), and Plan Chat (`src/plan_chat.py`) MUST receive the learner's compact verified Focus Profile (estimated level band, target stretch level, and top 2–3 recurring blind spots) so the coach tailors questions and takeaway habits to push the player's thinking higher, while NEVER violating board truthfulness or strict Socratic non-leakage rules (including the strict top-3 destination-square ban in Hints).
+Plan Coaching, Socratic Hints, and Plan Chat MUST receive the learner's compact verified Focus Profile (estimated level band, target stretch level, and top 2–3 recurring blind spots) so the coach tailors questions and takeaway habits to push the player's thinking higher, while NEVER violating board truthfulness or strict Socratic non-leakage rules (including the strict top-3 destination-square ban in Hints).
 
 #### Scenario: Coach connects current mistake to a recurring habit
 - **WHEN** a learner whose Focus Profile flags `"checking without checking defenders"` plays `Ng4+` into `hxg4` in Plan mode

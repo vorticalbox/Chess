@@ -6,12 +6,12 @@ Before committing to a real move on the Play tab, a player wants to sketch out w
 
 ## What Changes
 
-- Add a **Plan** mode to the Play tab in `src/web_ui.html` allowing the player to play legal moves for both sides (1 to 8 plies, stopping automatically if the planned line reaches checkmate/stalemate, reusing the shared pawn promotion picker) on a non-destructive preview board with a clear `"Planning"` banner, optional `"What are you trying to do?"` note box, **Undo** (inside the plan), **Done** (submit), and **Cancel** (discard), always returning to the real position without altering game state or triggering Stockfish opponent replies.
-- Add `POST /api/plan/check` and `POST /api/plan/legal` in `src/web_app.py` backed by a new deterministic plan-checking module (`src/plan_checker.py`) that consumes `AnalysisEngine`, `classify_move`, and `line_frames` from `src/engine.py`, operates strictly on a copy of `session.board`, and records verified `plan_check` metrics into `CoachStore`.
+- Add a **Plan** mode to the Play UI allowing the player to play legal moves for both sides (1 to 8 plies, stopping automatically if the planned line reaches checkmate/stalemate, reusing the shared pawn promotion picker) on a non-destructive preview board with a clear `"Planning"` banner, optional `"What are you trying to do?"` note box, **Undo** (inside the plan), **Done** (submit), and **Cancel** (discard), always returning to the real position without altering game state or triggering Stockfish opponent replies.
+- Add `POST /api/plan/check` and `POST /api/plan/legal` in the web backend backed by a deterministic plan-checking module that consumes `AnalysisEngine`, `classify_move`, and `line_frames`, operates strictly on a copy of `session.board`, and records verified `plan_check` metrics into `CoachStore`.
 - Evaluate each user move in the plan (grade, centipawn loss vs best, refutation reply + follow-up line + net material change, and `python-chess` punishing-piece facts including piece type, origin square, and whether it was the last piece to move) and each predicted opponent move (`forced`, `best`, `reasonable`, or `mistake`, plus the best reply and how the plan fares against it).
 - Identify the first break point in the plan or conclude that the plan holds (without nitpicking sound non-#1 moves, and distinguishing between a hopeful opponent mistake that breaks the plan vs. a sound first move where the opponent merely had better tries), and generate move-by-move plain-English template verdicts requiring no LLM.
 - Add a **Show me** replay control on the plan result that animates the user's line on the board, pauses at the break point, plays the refutation, and returns to the real position.
-- Add automated unit and integration tests including the 5 real-game Black test positions (asserting moves, captures, and grades rather than fragile exact centipawn scores) and document Plan mode in `README.md`.
+- Add automated unit and integration tests including the 5 real-game Black test positions (asserting moves, captures, and grades rather than fragile exact centipawn scores) and document Plan mode.
 
 ## Capabilities
 
@@ -26,8 +26,8 @@ Before committing to a real move on the Play tab, a player wants to sketch out w
 
 ## Impact
 
-- **Backend**: New `src/plan_checker.py` module, new routes (`POST /api/plan/check`, `POST /api/plan/legal`) in `src/web_app.py`.
-- **Frontend**: `src/web_ui.html` Play tab controls, planning state machine, verdict card, and **Show me** board replay.
-- **Tests**: New `src/test_plan_checker.py` (fake-engine unit tests + real Stockfish integration tests on the 5 real-game FEN fixtures), `src/test_web_app.py` endpoint tests, and `src/test_web_ui.cjs` UI isolation tests.
-- **Docs**: `README.md` Plan mode usage section.
+- **Backend**: New deterministic plan-checker component and new HTTP routes (`POST /api/plan/check`, `POST /api/plan/legal`).
+- **Frontend**: Play tab Plan controls, planning state machine, verdict card, and **Show me** board replay.
+- **Tests**: Fake-engine unit tests, real Stockfish integration tests on the 5 real-game FEN fixtures, endpoint tests, and UI isolation tests.
+- **Docs**: Plan mode usage documentation.
 - **Out of Scope**: LLM prose narration, progressive Nudge/Pointer/Answer coaching, Socratic Hint rework (Phase 6), chat/branch persistence (Phase 7), and playable move-tree forks (Phase 8).

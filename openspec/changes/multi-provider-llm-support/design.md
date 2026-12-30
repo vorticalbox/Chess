@@ -2,7 +2,7 @@
 
 ## Context
 
-See `proposal.md` for motivation. This is Phase 2 of the greenfield chess teaching system. Every LLM-powered coaching feature calls a single shared client (`src/llm.py`) so provider selection, authentication, reasoning-model quirks, thinking-block stripping, and fallback logging are implemented once and tested thoroughly with local fake HTTP servers.
+This is Phase 2 of the greenfield chess teaching system. Every LLM-powered coaching feature calls a single shared LLM client so provider selection, authentication, reasoning-model quirks, thinking-block stripping, and fallback logging are implemented once and tested thoroughly with local fake HTTP servers.
 
 ## Goals / Non-Goals
 
@@ -19,7 +19,7 @@ See `proposal.md` for motivation. This is Phase 2 of the greenfield chess teachi
 
 ## Decisions
 
-### 1. Clean stdlib transport module (`src/llm.py`)
+### 1. Clean stdlib LLM transport
 - **Environment variables (read at call time)**:
   - `LLM_API`: `"ollama"` (default), `"openai"`, or `"anthropic"`
   - `LLM_BASE_URL`: defaults to `http://127.0.0.1:11434` (`ollama`), `https://api.openai.com` (`openai`), or `https://api.anthropic.com` (`anthropic`); normalize trailing slashes and avoid doubling `/v1` if already present
@@ -31,7 +31,7 @@ See `proposal.md` for motivation. This is Phase 2 of the greenfield chess teachi
   - `LLM_REASONING_EFFORT`: optional `"low" | "medium" | "high"` forwarded as `reasoning_effort` for OpenAI reasoning models
   - `LLM_ANTHROPIC_THINKING_BUDGET`: optional positive int enabling Anthropic extended thinking (`thinking: {"type": "enabled", "budget_tokens": N}`)
 - **Proxy handling**: Bypass environment proxies (`ProxyHandler({})`) for `127.0.0.1` / `localhost` loopback URLs, and respect standard environment proxies for remote HTTPS endpoints.
-- **Public API**:
+- **Public interface**:
   - `chat(messages, *, model=None, temperature=None, max_tokens=None, seed=None, json_schema=None, tools=None) -> dict` returning `{"content": str, "eval_count": int | None, "prompt_eval_count": int | None, "done_reason": str, "tool_calls": list[dict]}`.
   - `list_models() -> list[dict]` returning `[{"name": str, "id": str}]` (falling back to `[LLM_MODEL]` if `/v1/models` fails on a custom proxy while `LLM_MODEL` is configured).
   - `strip_thinking(text: str) -> str` removing `<think>...</think>` blocks and any unclosed leading `<think>...` block.
@@ -66,7 +66,7 @@ See `proposal.md` for motivation. This is Phase 2 of the greenfield chess teachi
   - `list_models` -> `GET <base>/v1/models`.
 
 ### 3. Standardized fallback visibility & diagnostics
-- Every coaching function in Phases 4–9 checks `done_reason == "length"` and empty stripped `content`, logs a clear warning via `log_fallback(mode, model, reason)` naming the mode, model, token count, and failure/verification errors, and returns `{"fallback": True, "fallback_reason": reason, ...}` so the UI (`src/web_ui.html`) always renders an unmistakable fallback badge/banner.
+- Every coaching function in Phases 4–9 checks `done_reason == "length"` and empty stripped `content`, logs a clear warning via `log_fallback(mode, model, reason)` naming the mode, model, token count, and failure/verification errors, and returns `{"fallback": True, "fallback_reason": reason, ...}` so the UI always renders an unmistakable fallback badge/banner.
 
 ## Risks / Trade-offs
 

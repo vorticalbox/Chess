@@ -7,16 +7,16 @@ Gives the coach LLM validated visual board-demonstration tools (auto-rendered sq
 ## ADDED Requirements
 
 ### Requirement: Unified tool-calling transport across all three LLM providers
-The shared LLM transport (`src/llm.py`) MUST translate tool definitions and normalize returned `tool_calls` (`[{"name", "arguments"}]`) consistently across `ollama`, `openai`, and `anthropic` (including reasoning and extended-thinking modes) without adding third-party SDK dependencies.
+The shared LLM transport MUST translate tool definitions and normalize returned `tool_calls` (`[{"name", "arguments"}]`) consistently across `ollama`, `openai`, and `anthropic` (including reasoning and extended-thinking modes) without adding third-party SDK dependencies.
 
 #### Scenario: Tool call normalized across providers
 - **WHEN** `chat()` is called with `tools` under `LLM_API=ollama`, `LLM_API=openai`, or `LLM_API=anthropic` and the model invokes `highlight_squares`
-- **THEN** `src/llm.py` returns a normalized `tool_calls` list containing `{"name": "highlight_squares", "arguments": {...}}` alongside any text `content`
+- **THEN** the adapter returns a normalized `tool_calls` list containing `{"name": "highlight_squares", "arguments": {...}}` alongside any text `content`
 
 ### Requirement: Visual board-demonstration toolset and activation behavior
 The coach MUST have access to four visual UI actions delivered as structured `ui_actions`:
-- `highlight_squares` and `draw_arrows`: MUST auto-render immediately on `#annotLayer` / board squares (clearing automatically on move, branch switch, new reply, or manual clear).
-- `show_line`: MUST auto-animate once on the non-destructive `previewState` layer when the reply arrives (cancellable immediately by any user board interaction, returning cleanly to the active position) AND attach persistent step/replay controls to the message.
+- `highlight_squares` and `draw_arrows`: MUST auto-render immediately on the SVG annotation overlay / board squares (clearing automatically on move, branch switch, new reply, or manual clear).
+- `show_line`: MUST auto-animate once on the non-destructive preview board when the reply arrives (cancellable immediately by any user board interaction, returning cleanly to the active position) AND attach persistent step/replay controls to the message.
 - `open_fork`: MUST render a one-click **"Try this fork: <label>"** button inside the message (never auto-switching the active board behind the user's back) wired to `POST /api/branch/fork`.
 
 #### Scenario: Coach highlights a missed defender and draws a threat arrow immediately
@@ -25,7 +25,7 @@ The coach MUST have access to four visual UI actions delivered as structured `ui
 
 #### Scenario: Coach auto-animates a preview line with user cancellation and replay
 - **WHEN** the coach invokes `show_line` with `["Qxf1+", "Kh2", "Ng4+", "hxg4"]`
-- **THEN** the UI immediately animates the sequence once on `previewState` (stopping cleanly if the user interacts with the board), returns to the active position, and keeps clickable step/replay controls in the message
+- **THEN** the UI immediately animates the sequence once on the preview layer (stopping cleanly if the user interacts with the board), returns to the active position, and keeps clickable step/replay controls in the message
 
 #### Scenario: Coach offers a sandbox fork via click-to-open button
 - **WHEN** the player says `"I'm torn between trying Na5 or Bd3"` and the coach invokes `open_fork`

@@ -2,11 +2,11 @@
 
 ## Context
 
-See `proposal.md` for motivation. This is Phase 7 of the greenfield chess teaching system. By Phase 7 we have:
-- `AnalysisEngine`, `OpponentEngine`, `classify_move`, `line_frames` (`src/engine.py`, Phase 1)
-- Multi-provider `src/llm.py` with fallback logging (Phase 2)
-- `CoachStore` with `plan_branches` and `chat_messages` tables (`src/storage.py`, Phase 3)
-- Runnable Play app (`src/web_app.py` + `src/web_ui.html`, Phase 4)
+This is Phase 7 of the greenfield chess teaching system. By Phase 7 we have:
+- `AnalysisEngine`, `OpponentEngine`, `classify_move`, `line_frames` (Phase 1)
+- Multi-provider LLM transport with fallback logging (Phase 2)
+- `CoachStore` with `plan_branches` and `chat_messages` tables (Phase 3)
+- Runnable Play backend and SVG board UI (Phase 4)
 - Deterministic `check_plan()` and Plan mode UI (Phase 5)
 - Progressive `coach_plan()`, Socratic hints, and `verify_plan_output()` (Phase 6)
 
@@ -25,8 +25,8 @@ See `proposal.md` for motivation. This is Phase 7 of the greenfield chess teachi
 
 ## Decisions
 
-### 1. Deterministic move/line extraction and ambiguity detection (`src/plan_chat.py`)
-- Before calling `src/llm.chat()` on a user chat message, run `extract_chat_moves(board, text)` with four explicit outcomes:
+### 1. Deterministic move/line extraction and ambiguity detection
+- Before calling the LLM transport on a user chat message, run `extract_chat_moves(board, text)` with four explicit outcomes:
   1. `kind == "none"`: pure conceptual/follow-up question about the current position or active checked plan. Proceed directly to grounded LLM reply.
   2. `kind == "line"` (`uci_moves: list[str]`, 1–8 plies): unambiguous legal move(s) parsed via strict SAN/UCI matching on a board copy. Run `check_plan(analysis_engine, board.copy(), uci_moves)` first, attach the verified `chat_plan_result` to the prompt, and verify the LLM response against it.
   3. `kind == "illegal"` (`token: str`): a clear move token (e.g. `Qh5` or `e2e5`) that is illegal on the board copy -> return a deterministic reply stating it is illegal in this position.
@@ -46,8 +46,8 @@ See `proposal.md` for motivation. This is Phase 7 of the greenfield chess teachi
 - **PGN Variation Export (`_export_pgn`)**:
   - Build `chess.pgn.Game()` mainline recording `nodes_by_ply[k]`.
   - For each saved plan anchored at `ply_index`:
-    - **Before a played mainline move (`ply_index < len(self.history)`)**: attach via `parent_node.add_variation(move)` (since `parent_node` already has the real mainline child move, `add_variation()` creates a true secondary `( ... )` PGN variation!) with a sanitized `{ ... }` comment (stripping `{`/`}`) combining the note and verified verdict summary.
-    - **At the current leaf (`ply_index == len(self.history)`, no real move played yet)**: append a sanitized PGN comment directly on the leaf node (`{ Planned line: 19... Qxf1+ 20. Kh2 Ng4+ | Note: keep checking | Verdict: ... }`) rather than calling `add_variation()` on an empty leaf (which `python-chess` would promote into the mainline!). Once a real move is played from that ply, subsequent exports emit it as a standard `( ... )` variation automatically.
+    - **Before a played mainline move (`ply_index < len(self.history)`)**: attach via `parent_node.add_variation(move)` (since `parent_node` already has the real mainline child move, `add_variation()` creates a true secondary `( ... )` PGN variation) with a sanitized `{ ... }` comment (stripping `{`/`}`) combining the note and verified verdict summary.
+    - **At the current leaf (`ply_index == len(self.history)`, no real move played yet)**: append a sanitized PGN comment directly on the leaf node (`{ Planned line: 19... Qxf1+ 20. Kh2 Ng4+ | Note: keep checking | Verdict: ... }`) rather than calling `add_variation()` on an empty leaf (which `python-chess` would promote into the mainline). Once a real move is played from that ply, subsequent exports emit it as a standard `( ... )` variation automatically.
   - Verify round-trip parseability with `chess.pgn.read_game(io.StringIO(pgn_text))`.
 
 ### 4. Socratic non-spoiling gating, verification, and fallback

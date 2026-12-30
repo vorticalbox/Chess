@@ -2,7 +2,7 @@
 
 ## Context
 
-See `proposal.md` for motivation. This is Phase 6 of the greenfield chess teaching system. Phase 5 (`src/plan_checker.py`) produces a structured `plan_result` dict containing per-ply evaluations, punishing-piece facts, opponent classifications, break point, and template verdicts, while Phase 1 (`src/engine.py`) provides thread-safe `AnalysisEngine.top_moves()` and check-safe `AnalysisEngine.null_move_threat()`, and Phase 2 (`src/llm.py`) provides multi-provider `chat()` and `log_fallback()`.
+This is Phase 6 of the greenfield chess teaching system. Phase 5's plan checker produces a structured `plan_result` dict containing per-ply evaluations, punishing-piece facts, opponent classifications, break point, and template verdicts, while Phase 1's engine abstraction provides thread-safe `AnalysisEngine.top_moves()` and check-safe `AnalysisEngine.null_move_threat()`, and Phase 2's LLM transport provides multi-provider `chat()` and `log_fallback()`.
 
 ## Goals / Non-Goals
 
@@ -13,17 +13,17 @@ See `proposal.md` for motivation. This is Phase 6 of the greenfield chess teachi
 
 **Non-Goals:**
 - Free-form multi-turn chat or saving plan branches (Phase 7).
-- SVG arrow/highlight overlay rendering (added in Phase 8, though `socratic_hint` returns non-leaking threat-square facts ready for Phase 8's overlay).
+- SVG arrow/highlight overlay rendering (added in Phase 8, though Socratic hints return non-leaking threat-square facts ready for Phase 8's overlay).
 
 ## Decisions
 
-### 1. Clean module split: `src/plan_coach.py` and `src/socratic_hint.py`
-- **`src/plan_coach.py`**:
+### 1. Clean component separation: Plan Coaching and Socratic Hints
+- **Plan Coaching component**:
   - `build_plan_coach_prompt(plan_result, level, focus_profile=None)` where `level in ("nudge", "pointer", "answer")`.
   - `verify_plan_output(plan_result, level, text) -> list[str]` (empty list means pass).
   - `render_plan_step_template(plan_result, level) -> str`.
   - `coach_plan(plan_result, level, model=None, call_model=True, llm_chat=None, focus_profile=None) -> dict` with 1 retry + `log_fallback()` + labeled fallback.
-- **`src/socratic_hint.py`**:
+- **Socratic Hint component**:
   - `extract_threat_facts(analysis_engine, board) -> dict` (last-move attacks/opened lines via `board.move_stack`, undefended attacked player pieces, and `analysis_engine.null_move_threat(board, nodes=25000)` which safely returns `None` when `board.is_check()`).
   - `compute_socratic_hint_data(analysis_engine, board, nodes=35000) -> dict` (MultiPV-3 via `analysis_engine.top_moves(board, k=3, nodes=nodes)` + `extract_threat_facts`).
   - `verify_socratic_hint(hint_data, board, text) -> list[str]`.

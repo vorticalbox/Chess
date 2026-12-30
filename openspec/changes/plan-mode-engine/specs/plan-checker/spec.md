@@ -22,7 +22,7 @@ The backend MUST expose `POST /api/plan/check` accepting `generation`, `moves` (
 - **THEN** the checker evaluates it cleanly, records a `plan_check` metric in `CoachStore`, and leaves the live board FEN, move history, session generation, and `OpponentEngine` completely unchanged
 
 ### Requirement: Engine abstraction and board isolation
-Plan checking MUST operate exclusively on a copy of the session board (preserving prior move stack for last-moved-piece detection) and MUST perform all engine queries through `AnalysisEngine` (`top_moves`, `evaluate_move`) and `classify_move` / `line_frames` from `src/engine.py`.
+Plan checking MUST operate exclusively on a copy of the session board (preserving prior move stack for last-moved-piece detection) and MUST perform all engine queries through `AnalysisEngine` (`top_moves`, `evaluate_move`) and the shared `classify_move` / `line_frames` helpers.
 
 #### Scenario: Board copy preserves last-move context
 - **WHEN** the plan checker analyzes a plan starting from a position where the opponent just moved a piece

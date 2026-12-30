@@ -44,7 +44,7 @@ Because Socratic hints pass the top three Stockfish moves to the LLM, `verify_so
 - **THEN** no accepted hint (LLM or template fallback) reveals any of the top 3 Stockfish moves in notation, destination square, player piece name, or descriptive phrasing
 
 ### Requirement: Single retry followed by labeled template fallback
-Whenever plan or hint output fails verification, the backend MUST retry the LLM call at most once (supplying the verification errors to fix), and if the retry also fails, MUST return the deterministic Phase 5 plan template or threat-facts hint template with `fallback: true`, a populated `fallback_reason`, and a server warning log via `src/llm.log_fallback()`.
+Whenever plan or hint output fails verification, the backend MUST retry the LLM call at most once (supplying the verification errors to fix), and if the retry also fails, MUST return the deterministic Phase 5 plan template or threat-facts hint template with `fallback: true`, a populated `fallback_reason`, and a server warning log via `log_fallback()`.
 
 #### Scenario: First attempt fails, retry succeeds
 - **WHEN** the first LLM attempt leaks a destination square and the single retry produces a clean non-leaking hint

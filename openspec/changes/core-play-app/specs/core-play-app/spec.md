@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Delivers the runnable greenfield Chess Coach web server (`src/web_app.py`) and single-file HTML/SVG Play SPA (`src/web_ui.html`), integrating `src/engine.py`, `src/llm.py`, and `src/storage.py` with interactive Stockfish play, move grading, grounded coaching with fallback visibility, pawn promotion selection, Resign/Draw completion, startup auto-resume, Saved Games browsing, and PGN export.
+Delivers the runnable greenfield Chess Coach web server and interactive SVG Play web UI, integrating the engine abstraction, multi-provider LLM adapter, and SQLite store with interactive Stockfish play, move grading, grounded coaching with fallback visibility, pawn promotion selection, Resign/Draw completion, startup auto-resume, Saved Games browsing, and PGN export.
 
 ## ADDED Requirements
 
@@ -43,8 +43,8 @@ On startup, `ChessCoachSession` MUST automatically resume the latest `active` ga
 - **WHEN** the player selects an older game in the Saved Games picker (`POST /api/games/load`)
 - **THEN** the session loads that game cleanly, increments `generation`, and returns its full state
 
-### Requirement: Valid PGN export and single-file zero-framework SVG board
-The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `chess.pgn.read_game()`. The Play UI (`src/web_ui.html`) MUST render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive `previewState` layer, honoring `LLM_MODEL` by default without adding any frontend build tool or framework.
+### Requirement: Valid PGN export and lightweight zero-framework SVG board
+The backend MUST expose `GET /api/pgn` returning valid PGN parseable by `chess.pgn.read_game()`. The Play UI MUST render an interactive SVG board with click-to-move, drag-and-drop, board flip, piece-glide animation, and a non-destructive preview-board layer, honoring `LLM_MODEL` by default without adding any frontend build tool or framework.
 
 #### Scenario: Exporting PGN for a played game
 - **WHEN** the player requests `GET /api/pgn` or clicks Copy/Download PGN

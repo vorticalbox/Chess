@@ -6,9 +6,9 @@ A great chess teacher does not just describe lines in prose — when a student i
 
 ## What Changes
 
-- Upgrade the Play tab **Move History** into an interactive, SQLite-persisted playable move tree (`src/move_tree.py` backed by `CoachStore` `game_branches`) supporting **Fork from here** at any ply (creating labeled sandbox branches such as `"Try Na5"` vs `"Try Bd3"`), switching freely between the mainline and any fork without losing earlier lines, playing against `OpponentEngine` or planning inside any fork, and exporting the full nested move tree (mainline + playable forks + plans anchored inside either mainline or forks) to valid PGN variations.
-- Complete unified tool-calling support across `ollama`, `openai`, and `anthropic` inside `src/llm.py` (stdlib HTTP only, zero third-party SDKs, compatible with Phase 2's reasoning/thinking modes) so the coach LLM can return structured UI demonstration actions alongside its message.
-- Expose four deterministic, `python-chess`-validated visual UI tools (`src/coach_tools.py`):
+- Upgrade the Play tab **Move History** into an interactive, SQLite-persisted playable move tree (`MoveTree` backed by `CoachStore` `game_branches`) supporting **Fork from here** at any ply (creating labeled sandbox branches such as `"Try Na5"` vs `"Try Bd3"`), switching freely between the mainline and any fork without losing earlier lines, playing against `OpponentEngine` or planning inside any fork, and exporting the full nested move tree (mainline + playable forks + plans anchored inside either mainline or forks) to valid PGN variations.
+- Complete unified tool-calling support across `ollama`, `openai`, and `anthropic` inside the multi-provider LLM transport (stdlib HTTP only, zero third-party SDKs, compatible with Phase 2's reasoning/thinking modes) so the coach LLM can return structured UI demonstration actions alongside its message.
+- Expose four deterministic, `python-chess`-validated visual UI tools:
   - `highlight_squares`: auto-render square highlights on the board (e.g. hanging pieces, key squares, punishing piece) — also available for non-leaking threat highlights on Play **Hints**.
   - `draw_arrows`: auto-render SVG arrows on the board (e.g. attack lines, diagonals, pins, threats).
   - `show_line`: auto-animate a validated legal move sequence once on the preview board when the coach reply arrives (with step/replay/return controls attached to the chat message, cleanly cancellable by any user board interaction, never mutating the live game).
@@ -29,8 +29,8 @@ A great chess teacher does not just describe lines in prose — when a student i
 
 ## Impact
 
-- **Backend**: `src/llm.py` (unified `tools` / `tool_calls` across `ollama`, `openai`, and `anthropic`), new `src/move_tree.py` (SQLite-backed playable branch/fork state + nested PGN tree exporter), new `src/coach_tools.py` (tool schemas, `python-chess` validation, Socratic leak filter, offline deterministic `ui_actions`), new routes in `src/web_app.py` (`POST /api/branch/fork`, `POST /api/branch/switch`, `POST /api/branch/delete`), and tool-enabled `POST /api/plan/chat`, `POST /api/plan/coach`, and `POST /api/hint` responses.
-- **Frontend**: `src/web_ui.html` interactive branching Move History panel, SVG board annotation layer (`#annotLayer`), auto-rendered highlights/arrows + auto-animated `show_line` with replay controls, and one-click `open_fork` buttons.
-- **Tests**: New `src/test_move_tree.py`, `src/test_coach_tools.py`, expanded `src/test_llm_provider.py` (tool-call round-trips across all 3 providers), `src/test_web_app.py`, and `src/test_web_ui.cjs`.
-- **Docs**: Update `README.md` with Move Tree Forking and Coach Board Demonstration Tools.
+- **Backend**: Tool-calling translation in the LLM transport, new playable move-tree and coach UI tools components, new branch routes (`POST /api/branch/fork`, `POST /api/branch/switch`, `POST /api/branch/delete`), and tool-enabled `POST /api/plan/chat`, `POST /api/plan/coach`, and `POST /api/hint` responses.
+- **Frontend**: Interactive branching Move History panel, SVG board annotation overlay, auto-rendered highlights/arrows + auto-animated `show_line` with replay controls, and one-click `open_fork` buttons.
+- **Tests**: Unit and integration tests for move trees, coach UI tools, cross-provider tool-call round-trips, branch endpoints, and UI rendering.
+- **Docs**: Move Tree Forking and Coach Board Demonstration Tools documentation.
 - **Out of Scope**: Multi-user accounts/auth, letting the LLM commit real moves on the mainline, Maia opponent, and model fine-tuning.
