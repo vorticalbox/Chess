@@ -20,7 +20,7 @@ This is Phase 10 of the greenfield Go + Laravel Go chess teaching system. Phase 
 ## Decisions
 
 ### 1. Deterministic Skill Estimator (`UpdateSkillEstimate`)
-- **Trigger**: Runs when a game transitions to `status == "completed"` (`checkmate`, `stalemate`, `resign`, `draw_agreement`, `insufficient_material`, `threefold`, `fifty_move`). Games left `active` (paused/resumable) or deleted/abandoned do NOT trigger win/loss Elo updates (though their per-move and per-plan `coaching_metrics` still feed the rolling Focus Profile).
+- **Trigger**: Runs when a mainline game (`active_branch_id == "main"`) transitions to `status == "completed"` (`checkmate`, `stalemate`, `resign`, `draw_agreement`, `insufficient_material`, `threefold`, `fifty_move`). Outcome `S` is from the human's point of view, including when the human played Black. Games left `active` (paused/resumable), sandbox-fork completions, or reserved `abandoned` rows do NOT trigger win/loss Elo updates (though their per-move and per-plan `coaching_metrics` still feed the rolling Focus Profile).
 - **Inputs per completed game**:
   - Outcome `S in {0.0, 0.5, 1.0}` against opponent `target_elo`.
   - Player's verified Average Centipawn Loss (`acpl`, capped per move at 500 cp and excluding garbage-time moves where `|eval| > 800 cp`) and blunder rate (`blunders / human_moves`).
@@ -48,10 +48,11 @@ This is Phase 10 of the greenfield Go + Laravel Go chess teaching system. Phase 
 - Classify verified move blunders/mistakes and broken plans using `corentings/chess/v3` facts already computed by `PlayHumanMove` and `CheckPlan`:
   - `hung_piece`, `check_into_capture`, `missed_capture`, `allowed_mate`, `hopeful_opponent_move`, `missed_defense`.
 - Rolling window (last 10 games / 50 graded events in SQLite `coaching_metrics`) produces `focus_summary`:
-  - `skill_band` (`"Beginner (~750)"`, `"Developing (~1100)"`, `"Club (~1450)"`, etc.)
+  - `skill_band` (`"Beginner (~800)"`, `"Casual (~1100)"`, `"Club (~1450)"`, etc., using the Phase 1 preset Elo table)
   - `target_elo`
   - `top_focus` (up to 3 concise plain-English habits with counts)
   - `strengths` (up to 2 verified positives, e.g. `"plans holding cleanly"`)
+  - `rating_trend`: last 20 `game_summary.detail_json.estimated_elo_after` values in chronological order
 - Inject this compact ~60-token summary into `CoachPlan()`, `GenerateSocraticHint()`, and `ChatAboutPlan()` prompts, instructing the coach to mention a recurring habit only when it applies to the current verified position and without ever weakening output verification or strict Socratic non-leakage.
 
 ## Risks / Trade-offs

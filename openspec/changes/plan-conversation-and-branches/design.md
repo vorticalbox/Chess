@@ -52,7 +52,8 @@ This is Phase 7 of the greenfield Go + Laravel Go chess teaching system. By Phas
 
 ### 4. Socratic non-spoiling gating, verification, and fallback
 - **Prompt-level withholding**: `ChatAboutPlan()` strips `best_move` (`best_san`, `best_uci`, `best_pv`) from the active plan and any newly checked chat-line payload by default (`allowAnswer=false`).
-- **Explicit answer unlock**: `allowAnswer` becomes `true` only when the player explicitly asks for the answer/best move (explicit UI `reveal_answer: true` flag or unambiguous opt-in phrases like `"what's the best move"`, `"tell me the answer"`, `"what should I play instead"`) or has already unlocked **Answer** for that active plan/position.
+- **Explicit answer unlock**: session `allowAnswer` becomes `true` only when the player explicitly asks for the answer/best move (explicit UI `reveal_answer: true` flag or unambiguous opt-in phrases like `"what's the best move"`, `"tell me the answer"`, `"what should I play instead"`) or has already unlocked plan **Answer** or hint **Show me the answer** for that live position. The flag resets on every position or branch change.
+- `POST /api/plan/chat` accepts `{ generation, fen, message, model, reveal_answer }`.
 - **Verification & fallback**: Reuse `VerifyPlanOutput` (extended for chat turns) so every mentioned move, square, and capture is checked against the real board, active plan facts, and any newly checked chat line — rejecting hidden best-move leaks when `allowAnswer=false` — retrying once and falling back to a deterministic non-spoiling template with `fallback: true`, `fallback_reason`, and `LogFallback()`.
 
 ## Risks / Trade-offs

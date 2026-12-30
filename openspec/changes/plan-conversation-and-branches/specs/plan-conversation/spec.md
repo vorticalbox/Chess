@@ -7,7 +7,7 @@ Enables multi-turn Play-tab conversation beside the board persisted per game in 
 ## ADDED Requirements
 
 ### Requirement: Grounded side-by-side chat context with SQLite persistence
-The Play tab MUST provide a side-by-side chat box (scrollable message history, text input, and send button) backed by `POST /api/plan/chat` that supplies the coach with the current real board position, the active checked plan (if any), its verified Stockfish/`corentings/chess/v3` results, and the current position's prior chat turns. Every user message, coach reply, and position-change divider MUST be persisted in SQLite (`chat_messages`) per `game_id` so auto-resuming or reopening a game restores its visible conversation. The LLM MUST NEVER make moves on the real board.
+The Play tab MUST provide a side-by-side chat box (scrollable message history, text input, and send button) backed by `POST /api/plan/chat` (`generation`, `fen`, `message`, `model`, optional `reveal_answer`) that supplies the coach with the current real board position, the active checked plan (if any), its verified Stockfish/`corentings/chess/v3` results, and the current position's prior chat turns (last 8). Every user message, coach reply, and position-change divider MUST be persisted in SQLite (`chat_messages`) per `game_id` so auto-resuming or reopening a game restores its visible conversation. The LLM MUST NEVER make moves on the real board.
 
 #### Scenario: Asking a follow-up about a checked plan and surviving restart
 - **WHEN** the player submits a plan that breaks on `Ng4+`, asks in chat `"Wait, why couldn't I take back?"`, and restarts the server

@@ -11,4 +11,4 @@
 ## 3. Documentation and Verification
 
 - [ ] 3.1 Document all `LLM_*` environment variables in project documentation with ready-to-run examples for Ollama, OpenAI (including reasoning models), oMLX / OpenAI-compatible servers, and Anthropic (standard and extended thinking).
-- [ ] 3.2 Run `go test -race ./...` and confirm all Phase 1–2 tests pass before stopping for user review.
+- [ ] 3.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, and confirm all Phase 0–2 checks pass before stopping for user review.

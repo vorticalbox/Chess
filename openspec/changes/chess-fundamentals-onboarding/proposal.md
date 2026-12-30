@@ -10,7 +10,7 @@ A complete chess teacher should welcome absolute beginners as well as experience
 - Add lesson and onboarding HTTP routes (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) persisted to SQLite (`lesson_progress` and `learner_profile`) via `CoachStore`.
 - Support an optional `starting_band` (`beginner` ~800, `casual` ~1100, `club` ~1450, `strong` ~1800) on `POST /api/onboarding/skip` so experienced players who skip fundamentals don't have to grind placement games from 800 Elo.
 - Add a lightweight **Learn** tab and first-launch onboarding prompt in the web UI reusing the existing SVG board, pawn promotion picker, piece-glide animation, and SVG annotation overlay (`highlight_squares`, `draw_arrows`) with immediate deterministic feedback (plus optional warm LLM phrasing, working completely offline with templates when no LLM is running).
-- Add a seamless first-game transition: completing the curriculum (or clicking **Play Your First Game**) launches a guided game on the lowest Stockfish strength with a brief coach welcome introducing **Plan**, **Hint**, and **Chat**.
+- Add a seamless first-game transition: completing the curriculum (or clicking **Play Your First Game**) launches a guided game on the lowest Stockfish strength (`beginner`, or `adaptive` once Phase 10 lands) with a brief coach welcome introducing **Plan**, **Hint**, and **Chat**.
 
 ## Capabilities
 

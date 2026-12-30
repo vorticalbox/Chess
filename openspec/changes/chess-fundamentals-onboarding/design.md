@@ -49,12 +49,13 @@ This is Phase 9 of the greenfield Go + Laravel Go chess teaching system. By Phas
 
 ### 2. Onboarding skip with optional starting skill band
 - `POST /api/onboarding/skip` accepts optional `{"starting_band": "beginner" | "casual" | "club" | "strong"}`:
-  - Maps to initial `estimated_elo`: `beginner -> 800`, `casual -> 1100`, `club -> 1450`, `strong -> 1800` (defaulting to `800` if omitted), keeping `rating_rd = 300.0` so Phase 10's adaptive estimator still converges rapidly to the player's true strength.
+  - Maps to initial `estimated_elo`: `beginner -> 800`, `casual -> 1100`, `club -> 1450`, `strong -> 1800` (defaulting to `800` if omitted), keeping `rating_rd = 350.0` so Phase 10's adaptive estimator still converges rapidly to the player's true strength.
   - Sets `onboarding_completed = 1` in SQLite (`learner_profile`).
 
 ### 3. Isolation from Play session state & guided first game
 - Lesson endpoints (`GET /api/lessons`, `POST /api/lessons/start`, `POST /api/lessons/step`, `POST /api/onboarding/skip`) construct fresh `corentings/chess/v3` positions from `exercise.FEN` without touching `ChessCoachSession`'s active board or move history.
 - Clicking **Play Your First Game** calls `session.NewGame("white", "beginner")` (or `"adaptive"` once Phase 10 lands) and appends a concise persisted coach welcome message introducing **Plan**, **Hint**, and **Chat**.
+- `POST /api/lessons/start` takes `{ lesson_id }` and resumes `detail_json.exercise_index` when the lesson is `in_progress`. `POST /api/lessons/step` takes `{ lesson_id, uci }` and persists the next `exercise_index`.
 
 ## Risks / Trade-offs
 

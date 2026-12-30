@@ -24,7 +24,15 @@ This is Phase 2 of the greenfield Go + Laravel Go chess teaching system. Laravel
   - `LLM_API`: `"ollama"` (default), `"openai"`, or `"anthropic"`
   - `LLM_BASE_URL`: defaults to `http://127.0.0.1:11434` (`ollama`), `https://api.openai.com` (`openai`), or `https://api.anthropic.com` (`anthropic`); normalize trailing slashes and avoid doubling `/v1`
   - `LLM_API_KEY`: optional Bearer token (`openai`) or `x-api-key` (`anthropic`)
-  - `LLM_MODEL`: default model name exposed via `DefaultModel()`
+  - `LLM_MODEL`: default model name exposed via `DefaultModel()`. If blank, use the first `ListModels()` result; if discovery also fails, leave the default empty so coaching callers fall back with `fallback_reason` `"no LLM model configured"`.
+- **`ChatRequest`**:
+  - `Model string` (empty means `DefaultModel()`)
+  - `System string`
+  - `Messages []ChatMessage` (`Role` `user`|`assistant`, `Content`)
+  - `MaxTokens int` (caller default `512` unless `LLM_MAX_TOKENS` overrides)
+  - `Temperature *float64`, `Seed *int`
+  - `JSONSchema json.RawMessage` (optional structured output)
+  - `Tools []ToolDef` (empty until Phase 8)
   - `LLM_TIMEOUT`: request timeout in seconds (default `180`)
   - `LLM_MAX_TOKENS`: optional positive int overriding caller `MaxTokens` so thinking/reasoning models are not starved of output budget
   - `LLM_REASONING_MODEL`: optional `"1"`/`"true"` override forcing OpenAI reasoning-model parameter rules (in addition to automatic model-name prefix detection for `o1`, `o3`, `o4`, `gpt-5`)
@@ -45,12 +53,13 @@ This is Phase 2 of the greenfield Go + Laravel Go chess teaching system. Laravel
 - **Anthropic**:
   - Standard mode forwards `temperature` if set and supports structured JSON schema cleanly via `go.laravel.com/ai`.
   - Extended thinking mode (`LLM_ANTHROPIC_THINKING_BUDGET > 0`): enable `thinking: {"type": "enabled", "budget_tokens": N}`, omit `temperature`, ensure `max_tokens >= N + callerBudget`, and use `output_config.format` JSON schema (never forced `tool_choice`) while excluding returned `thinking` blocks from `Content`.
+  - When Phase 8 tools are present under extended thinking, send the tool definitions with automatic/`auto` tool choice only. Never send forced `tool_choice`. If a JSON schema is also requested, prefer tools and parse any JSON object found in the stripped `Content`.
   - Normalize `stop_reason == "max_tokens"` to `DoneReason == "length"`.
 - **Ollama**:
   - Native Ollama endpoint via `go.laravel.com/ai` (never sending `think: false`), stripping `<think>...</think>` from `Content`.
 
 ### 3. Standardized fallback visibility & diagnostics
-- Every coaching function in Phases 4–9 checks `DoneReason == "length"` and empty stripped `Content`, logs a structured warning via `LogFallback`, and returns `Fallback: true` + `FallbackReason: reason` so the React UI always renders an unmistakable fallback badge/banner.
+- Phase 2 defines the fallback payload (`fallback`, `fallback_reason`) and `LogFallback()` logging. React fallback badges are implemented starting in Phase 4, when the Play UI exists. Every coaching function in Phases 4–11 checks `DoneReason == "length"` and empty stripped `Content`, logs a structured warning via `LogFallback`, and returns `Fallback: true` + `FallbackReason: reason`.
 
 ## Risks / Trade-offs
 

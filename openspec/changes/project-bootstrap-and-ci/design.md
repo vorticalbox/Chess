@@ -33,7 +33,7 @@ This is Phase 0 of the greenfield Go + Laravel Go chess teaching system. It prep
 - Include one starter component smoke test verifying Vitest + React Testing Library + TypeScript JSX transform work cleanly.
 
 ### 3. Configuration & repository hygiene
-- Maintain `.env.example` as the canonical reference for all environment variables across Phases 0–10 (`APP_ENV`, `APP_URL`, `PORT`, `STOCKFISH`, `CHESS_COACH_DB`, `LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_REASONING_MODEL`, `LLM_REASONING_EFFORT`, `LLM_ANTHROPIC_THINKING_BUDGET`).
+- Maintain `.env.example` as the canonical reference for all environment variables across Phases 0–11 (`APP_ENV`, `APP_URL`, `PORT`, `STOCKFISH`, `CHESS_COACH_DB`, `LLM_API`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_REASONING_MODEL`, `LLM_REASONING_EFFORT`, `LLM_ANTHROPIC_THINKING_BUDGET`). Blank `LLM_MODEL` means auto-select the first discovered model.
 - Ensure `.gitignore` ignores `.env`, local SQLite files (`*.db`, `*.db-wal`, `*.db-shm`, `.chess-coach/`), `node_modules/`, Vite build artifacts, Go binaries, and local engine executables.
 
 ### 4. GitHub Actions CI pipeline

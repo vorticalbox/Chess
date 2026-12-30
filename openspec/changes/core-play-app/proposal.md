@@ -8,8 +8,9 @@ With the Go engine layer, `CoachLLM` adapter over `go.laravel.com/ai`, and SQLit
 
 - Wire `ChessCoachSession` (accepting injectable `AnalysisEngine`, `OpponentEngine`, `CoachStore`, and `CoachLLM`) into Laravel Go's startup services and router, serving the Inertia Play page and interactive JSON API routes:
   - `GET /`: Inertia Play page hydrated with initial session state props.
-  - `GET /api/status`: session state, active board FEN, legal moves map, move history, `generation`, `llm_api`, `default_model`, installed models list, and active game metadata.
-  - `POST /api/new_game`: start a new persisted Play game (color, difficulty level), preserving prior games in SQLite.
+  - `GET /api/status`: session state, active board FEN, legal moves map, move history, `generation`, `human_color`, game `status`/`result`/`termination`, White-POV `board_eval`, captured-piece lists, `material_delta`, `llm_api`, `default_model`, installed models list, and active game metadata.
+  - `POST /api/new_game`: start a new persisted Play game (`color` `white`|`black`, difficulty level), preserving prior games in SQLite. Default color is White and default level is `beginner` until Phase 10.
+  - `POST /api/model`: set the session coach model after validating it against `ListModels()` / `LLM_MODEL`.
   - `POST /api/move`: validate and play a human move (including pawn promotion UCI), grade it with `AnalysisEngine` + `ClassifyMove`, persist move + metric to SQLite, and play the Stockfish reply via `OpponentEngine` if the game is still active.
   - `POST /api/move/coach`: generate grounded single-move coach commentary via `CoachLLM` (with deterministic template fallback + `fallback` / `fallback_reason`).
   - `POST /api/undo`: undo the last turn pair (or single ply if human moved last) cleanly on the active game and persist to SQLite.
@@ -21,7 +22,7 @@ With the Go engine layer, `CoachLLM` adapter over `go.laravel.com/ai`, and SQLit
 - Build a clean, typed **React + TypeScript + Tailwind** Play interface rendered through Inertia featuring:
   - Crisp SVG chess board component with click-to-move, drag-and-drop, board flip, piece-glide animation, check square highlight, and a non-destructive preview-board layer (reused by Phases 5–9).
   - Compact pawn promotion piece picker (`Q`, `R`, `B`, `N`) triggered whenever a pawn moves to the back rank.
-  - Move history panel, coaching feed with plain unmistakable fallback badges/banners (`fallback: true` + `fallback_reason`), Saved Games / Resume picker, model/level selectors honoring `LLM_MODEL`, **New Game**, **Undo**, **Resign**, **Draw**, and **Copy/Download PGN**.
+  - Move history panel, coaching feed with plain unmistakable fallback badges/banners (`fallback: true` + `fallback_reason`), Saved Games / Resume picker, model/level selectors honoring `LLM_MODEL`, White/Black color picker on **New Game**, **Undo**, **Resign**, **Draw**, and **Copy/Download PGN**. When the human plays Black, Stockfish plays White's first move automatically and the board orients to Black.
 - Add full-stack Laravel Go `go test -race` feature tests (using fake engines + isolated SQLite, plus real Stockfish smoke test when available) and frontend TypeScript/React unit tests.
 
 ## Capabilities

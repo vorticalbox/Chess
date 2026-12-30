@@ -7,7 +7,7 @@ Upgrades the Play tab move history into an interactive SQLite-persisted playable
 ## ADDED Requirements
 
 ### Requirement: Forking the game from any ply in Move History with SQLite persistence
-The backend and Play UI MUST allow the player to select any ply in the Move History (in the mainline or an existing fork) and create a new labeled playable branch rooted at that position, persisted to SQLite (`game_branches`) while preserving the mainline and all other forks untouched.
+The backend and Play UI MUST allow the player to select any ply in the Move History (in the mainline or an existing fork) and create a new labeled playable branch rooted at that position via `POST /api/branch/fork` (`generation`, `ply_index`, `label`, optional `seed_moves`), persisted to SQLite (`game_branches`) while preserving the mainline and all other forks untouched. A game MUST keep at most 20 forks.
 
 #### Scenario: Forking from an earlier move to try a second idea
 - **WHEN** the player is at move 12 on the mainline, clicks move 6 in the Move History, and clicks **Fork from here**
@@ -27,6 +27,10 @@ While a forked branch is active, the player MUST be able to play real interactiv
 #### Scenario: Undo stops cleanly at the fork boundary
 - **WHEN** the player clicks **Undo** inside a fork
 - **THEN** only moves within the active fork are undone without erasing moves on the mainline or sibling forks
+
+#### Scenario: Completing a sandbox fork does not change Elo
+- **WHEN** the player checkmates, resigns, or draws inside a sandbox fork
+- **THEN** the fork is marked finished for that branch view, the mainline game result stays unchanged, and `learner_profile.estimated_elo` is not updated
 
 ### Requirement: Switching and deleting branches in the Top Move Strip UI
 Per `openspec/ui-design.md`, clicking any move in the horizontal Top Move Strip MUST preview that ply and open the anchored **Move & Fork Popover** offering **Fork from here** (with optional label) plus clickable pills for existing forks at that ply. While inside a fork, the Top Move Strip MUST render the single-row **Forked Breadcrumb** (muted mainline prefix → active fork chip/switcher + **Return to Mainline** → post-fork moves) alongside an unmistakable indigo `"SANDBOX FORK — NOT MAIN GAME"` banner, incrementing `generation`, resetting active LLM chat context, and persisting a branch-switch divider in `chat_messages` on every branch switch. Deleting a sandbox fork MUST remove it (and cascade-delete any plans anchored inside that fork) without affecting the mainline or other forks.

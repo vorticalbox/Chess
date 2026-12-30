@@ -25,7 +25,11 @@ This is Phase 6 of the greenfield Go + Laravel Go chess teaching system. Phase 5
   - `CoachPlan(ctx, llm, planResult, level, opts)` with 1 retry + `LogFallback()` + labeled fallback.
 - **Socratic Hint service**:
   - `ExtractThreatFacts(ctx, analysisEngine, pos, moveHistory)` (last-move attacks/opened lines from move history, undefended attacked player pieces, and `analysisEngine.NullMoveThreat(ctx, pos, 25000)` which safely returns `nil` when in check).
-  - `ComputeSocraticHintData(ctx, analysisEngine, pos, moveHistory, nodes)` (MultiPV-3 via `analysisEngine.TopMoves(ctx, pos, 3, opts)` + `ExtractThreatFacts`).
+  - `ComputeSocraticHintData(ctx, analysisEngine, pos, moveHistory, nodes)` (MultiPV-3 via `analysisEngine.TopMoves(ctx, pos, 3, 35000)` + `ExtractThreatFacts`). Hint levels:
+    - Level 1: if `in_real_danger`, ask about the immediate threat; otherwise ask about the most important shared idea or the problem the only good move solves. Keep the question general.
+    - Level 2: narrow to the threatened area or shared idea (undefended piece, open line, king safety) without naming a top-3 destination square or candidate player piece.
+    - Level 3: the narrowest remaining non-leaking cue (which wing, whether something is undefended, whether the king is safe). Still never reveal the answer.
+  - Hints always analyze the live game FEN. **Hint** is disabled while Plan Mode is active.
   - `VerifySocraticHint(hintData, pos, text) []string`.
   - `RenderHintTemplate(hintData, level) string` (guaranteed to pass `VerifySocraticHint`!).
   - `GenerateSocraticHint(ctx, analysisEngine, llm, pos, moveHistory, opts)` with 1 retry + `LogFallback()` + labeled fallback.
@@ -49,6 +53,8 @@ This is Phase 6 of the greenfield Go + Laravel Go chess teaching system. Phase 5
   5. **Descriptive phrasing check**: reject spatial/relative placement patterns (`in front of your king`, `next to your king`, `behind your pawn`, `to the corner`, `to safety` coupled with a candidate piece, or `take back with your <piece>`).
   6. **Opponent piece mentions without destination-square leaks**: allow `"their queen"`, `"their bishop"`, `"their knight"`, `"their rook"`, `"their pawn"` (and enemy side name) so examples like `"Think about what their queen and bishop are both pointing at."` pass cleanly.
 - Retry once with concrete error feedback; if retry fails, emit deterministic threat-facts template (verified by `VerifySocraticHint`) with `fallback: true` and `fallback_reason`.
+- Templates MUST obey the same destination-square ban. If a threat square is also a top-3 destination, the template uses square-less phrasing such as `"Is any of their pieces sitting undefended?"`.
+- Session `allow_answer` starts `false`. It becomes `true` only after plan **Answer**, hint **Show me the answer**, or an explicit chat/review reveal, and resets on every live position or branch change.
 
 ### 4. HTTP API & Play Tab UI wiring
 - `POST /api/plan/coach`: takes `{ generation, plan_id, level: "nudge"|"pointer"|"answer", model }` (caching the latest checked plan on `session` keyed by `generation` + `plan_id` so stepping Nudge -> Pointer -> Answer does not re-run Stockfish).
@@ -56,6 +62,7 @@ This is Phase 6 of the greenfield Go + Laravel Go chess teaching system. Phase 5
 - UI controls:
   - Plan verdict card gets progressive buttons: **Nudge**, **Pointer**, **Answer**, plus existing **Show me** replay and expandable move-by-move details.
   - Play footer has **Hint** (tracks `hintLevel` 1..3 for current FEN, resets on move/undo/new game/load) and renders a separate **Show me the answer** button inside the hint card.
+  - Persist plan-coach and hint cards to `chat_messages` so auto-resume restores them.
 
 ## Risks / Trade-offs
 

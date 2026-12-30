@@ -29,7 +29,7 @@ The hint response MUST be 1–2 sentences phrased as one thing to think about (t
 - **THEN** a hint such as `"Think about what their queen and bishop are both pointing at."` is accepted as valid
 
 ### Requirement: Three progressive narrowing hint levels plus separate answer reveal
-Repeated clicks on the **Hint** button in the same position MUST deliver up to three progressively narrower hints (`level` 1, 2, 3) while still never revealing the answer. Revealing the answer MUST require clicking a separate **Show me the answer** button.
+Repeated clicks on the **Hint** button in the same live position MUST deliver up to three progressively narrower hints (`level` 1 = general threat/theme, `level` 2 = narrower area or idea, `level` 3 = narrowest remaining non-leaking cue) while still never revealing the answer. Revealing the answer MUST require clicking a separate **Show me the answer** button. **Hint** MUST use the live game FEN and MUST be disabled during Plan Mode.
 
 #### Scenario: Pressing Hint three times narrows focus without spoiling
 - **WHEN** the player clicks **Hint** three times in the same position

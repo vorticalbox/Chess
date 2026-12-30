@@ -18,4 +18,4 @@
 ## 4. Documentation and Phase 7 Verification
 
 - [ ] 4.1 Update project documentation to cover Plan chat, persisted chat history, Stockfish-checked move suggestions in chat, saved plan branches, and PGN export with variations and comments.
-- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite, verifying all tests pass with and without an LLM running, before stopping for user review.
+- [ ] 4.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, verifying all tests pass with and without an LLM running, before stopping for user review.

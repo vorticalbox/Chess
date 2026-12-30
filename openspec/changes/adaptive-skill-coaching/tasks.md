@@ -2,7 +2,7 @@
 
 ## 1. Deterministic Skill Estimator and Opponent Ladder
 
-- [ ] 1.1 Implement `UpdateSkillEstimate()` (Glicko-inspired update + capped ACPL/blunder/plan-hold anchor, triggered on completed checkmate/draw/resign games and ignoring unfinished/abandoned games), stretch-target calculation (`+50..+120` Elo with consecutive-loss easing), and `BuildOpponentConfig(targetElo)` producing `OpponentEngine` configs across both the calibrated sub-1320 MultiPV ladder and `UCI_Elo` 1320–2400+. Verify with `go test -race` unit tests.
+- [ ] 1.1 Implement `UpdateSkillEstimate()` (Glicko-inspired update + capped ACPL/blunder/plan-hold anchor, triggered on completed mainline checkmate/draw/resign games and ignoring unfinished games and sandbox-fork completions), stretch-target calculation (`+50..+120` Elo with consecutive-loss easing), and `BuildOpponentConfig(targetElo)` producing `OpponentEngine` configs across both the calibrated sub-1320 MultiPV ladder and `UCI_Elo` 1320–2400+. Verify with `go test -race` unit tests.
 - [ ] 1.2 Implement deterministic mistake-motif classification (`hung_piece`, `check_into_capture`, `missed_capture`, `allowed_mate`, `hopeful_opponent_move`, `missed_defense`) and rolling Learner Focus Profile aggregation over `CoachStore` (`coaching_metrics`). Verify with `go test -race` unit tests.
 
 ## 2. Backend Adaptive Session and Socratic Context Injection
@@ -17,4 +17,4 @@
 ## 4. Documentation and Phase 10 Verification
 
 - [ ] 4.1 Update project documentation to cover Adaptive Difficulty, the 600–2400+ `OpponentEngine` stretch ladder, and the persistent Learner Focus Profile.
-- [ ] 4.2 Run `go test -race ./...` and the frontend TypeScript test/typecheck/build suite and confirm all Phase 1–10 tests pass cleanly before stopping for user review.
+- [ ] 4.2 Run `go vet ./...`, `go test -race ./...`, `npm run typecheck`, `npm test`, and `npm run build`, and confirm all Phase 0–10 checks pass cleanly before stopping for user review.

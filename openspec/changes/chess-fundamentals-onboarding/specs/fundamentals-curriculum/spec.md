@@ -45,4 +45,4 @@ When `onboarding_completed` is false in SQLite, the UI MUST offer a clear choice
 
 #### Scenario: Experienced player skips lessons with a starting skill band
 - **WHEN** an experienced player clicks **I already know the rules — Play now** and selects `Club (~1450)`
-- **THEN** `POST /api/onboarding/skip` saves `onboarding_completed = 1` and seeds `estimated_elo = 1450` (with high placement `rating_rd`) in SQLite, opens Play immediately, and keeps **Learn** accessible in the tab bar anytime
+- **THEN** `POST /api/onboarding/skip` saves `onboarding_completed = 1` and seeds `estimated_elo = 1450` with `rating_rd = 350.0` in SQLite, opens Play immediately, and keeps **Learn** accessible in the tab bar anytime

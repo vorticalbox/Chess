@@ -18,7 +18,7 @@ The backend MUST store persistent state in a local SQLite database via Laravel G
 - **THEN** schema migration completes cleanly without data loss or duplicate seed rows
 
 ### Requirement: Durable game, branch, plan, and chat persistence across restarts
-`CoachStore` MUST persist games (`active`, `completed`, `abandoned`), mainline and forked `game_branches`, `(game_id, branch_id, ply_index)`-anchored `plan_branches` (with player notes and verified verdicts), and per-game `chat_messages` (with role, position metadata, `ui_actions`, and fallback flags) so closing and reopening the store preserves the full state and `LatestActiveGame` locates the latest unfinished game for automatic startup resume.
+`CoachStore` MUST persist games (`active`, `completed`, and reserved unused `abandoned`), mainline and forked `game_branches`, `(game_id, branch_id, ply_index)`-anchored `plan_branches` (with player notes and verified verdicts), and per-game `chat_messages` (with role, position metadata, `ui_actions`, and fallback flags) so closing and reopening the store preserves the full state and `LatestActiveGame` locates the latest unfinished game for automatic startup resume. v1 keeps unfinished games `active` and resumable.
 
 #### Scenario: Close and reopen preserves full game, branches, plans, and chat
 - **WHEN** a game with forks, saved plan branches, and chat messages is persisted to an on-disk `CoachStore`, closed, and reopened
@@ -26,7 +26,7 @@ The backend MUST store persistent state in a local SQLite database via Laravel G
 
 #### Scenario: Deleting a sandbox fork cascades to fork-anchored plans
 - **WHEN** a non-mainline `game_branch` that contains saved `plan_branches` is deleted
-- **THEN** foreign-key cascade deletes those fork-anchored plans while preserving the mainline and all other forks
+- **THEN** foreign-key cascade deletes those fork-anchored plans and chat messages while preserving the mainline and all other forks
 
 ### Requirement: Learner profile, verified metrics, and lesson progress storage
 `CoachStore` MUST persist the local learner's skill profile (`estimated_elo`, `rating_rd`, `adaptive_enabled`, target level config, `onboarding_completed`, `focus_summary`), deterministic Stockfish `coaching_metrics` (`move_grade`, `plan_check`, `game_summary` with `loss_cp`, `grade_code`, and `motif`), and per-lesson `lesson_progress`, with rolling-window query helpers for adaptive skill estimation and profile summaries.

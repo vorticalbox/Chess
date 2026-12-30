@@ -21,6 +21,7 @@ This is Phase 11 of the greenfield Go + Laravel Go chess teaching system. By Pha
 ### 1. Deterministic `KeyMomentsSelector`
 - Reads the completed game's `'main'` branch (`game_branches`) and its `move_grade` rows from `coaching_metrics` (`CoachStore`).
 - Rejects non-completed or missing games cleanly with HTTP 400/404.
+- Uses persisted `move_grade.detail_json.fen_before` and `eval_before_cp` from Phase 4; if those fields are missing, reconstruct `fen_before` by replaying the `'main'` branch.
 - **Candidate filtering**:
   - Keep human plies where `grade_code` is `"blunder"` or `"mistake"` (or decisive missed/allowed mate swing).
   - Exclude garbage-time plies where `|eval_before_cp| > 800` (already completely won/lost before the move), unless the move threw away a forced checkmate or hung mate-in-1.
@@ -53,6 +54,7 @@ This is Phase 11 of the greenfield Go + Laravel Go chess teaching system. By Pha
 - **Board & Right Rail**:
   - Board renders `fen_before` in non-destructive `previewState` with a clear `"KEY MOMENT 1 OF 3 — MOVE 14"` banner and accepts direct click/drag retry moves (including the shared `Q/R/B/N` promotion picker) routed to `POST /api/games/{id}/review/attempt` (never `/api/move`).
   - Right Rail shows the moment card with progress pills (`1 / 3`), retry feedback (with plain fallback badges when `fallback: true`), **Hint**, **Try in Plan Mode**, **Reveal Answer** + **Show me**, **Fork from here** (calling `POST /api/branch/fork` at `ply_index` so you can play out your new idea against Stockfish!), **Next Moment**, and **Exit Review** (`Esc`).
+  - If the completed game is not the active session game, **Review Key Moments** first loads it via `POST /api/games/load`. Forking from review creates a sandbox fork on that game and never mutates the completed mainline or Elo.
 
 ## Risks / Trade-offs
 

@@ -25,6 +25,9 @@ This is Phase 8 of the greenfield Go + Laravel Go chess teaching system. From Ph
     - Stores the move stack up to `forkPly` (`rootMovesUCI`) so `last_move` and repetition checks stay accurate after reload, plus its own subsequent `history`.
     - `activeBranchID` selects which branch the session's active board and history currently point to, so `PlayHumanMove()`, `Undo()`, `CheckPlan()`, `Hint()`, and `Chat()` work seamlessly inside any fork.
 - **Generation & context safety**: Every `Fork()`, `SwitchBranch()`, and `DeleteBranch()` persists to SQLite, increments `generation`, clears `chatContext`, and persists a branch-switch divider in `chat_messages`.
+- `POST /api/branch/fork` accepts `{ generation, ply_index, label, seed_moves? }`. `POST /api/branch/switch` accepts `{ generation, branch_id }`. `POST /api/branch/delete` accepts `{ generation, branch_id }`.
+- Completing, resigning, or drawing a sandbox fork MUST NOT update adaptive Elo. Only completed `'main'` games update `estimated_elo`.
+- Cap active forks at 20 per game.
 - **Undo boundary**: Inside a fork (`activeBranchID != "main"`), `Undo()` pops moves only from the fork's post-fork history and stops at `forkPly` so undoing in a sandbox fork never rewinds the mainline.
 - **Nested PGN export**: Walk branches top-down from `"main"`, attaching each playable fork at its `(parent_id, fork_ply)` node as a nested PGN variation with its label comment, and attaching `plan_branches` at their `(branch_id, ply_index)` node (using leaf comments if no move follows on that branch). Deleting a fork cascades cleanly to its fork-anchored `plan_branches` in SQLite.
 

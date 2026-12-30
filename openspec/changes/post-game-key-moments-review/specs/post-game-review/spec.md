@@ -41,7 +41,7 @@ Reviewing key moments, submitting retries, or forking from a turning point MUST 
 - **THEN** the game's `'main'` branch, result, and SQLite `learner_profile.estimated_elo` remain byte-for-byte unchanged
 
 ### Requirement: Interactive React Key Moments walkthrough in the Play workspace
-The React UI (`openspec/ui-design.md`) MUST offer **Review Key Moments** on the post-game summary card and on completed games in Saved Games, highlight the 2–3 turning-point plies on the horizontal Top Move Strip, step through moments on `<ChessBoard previewState>` (routing direct board moves including `Q/R/B/N` promotions to `/api/games/{id}/review/attempt` and never `/api/move`), provide **Hint**, **Plan Mode**, **Reveal Answer** + **Show me**, **Fork from here**, **Next Moment**, and **Exit Review** (`Esc`), and display plain fallback badges whenever `fallback: true`.
+The React UI (`openspec/ui-design.md`) MUST offer **Review Key Moments** on the post-game summary card and on completed games in Saved Games, load that game into the session when needed, highlight the 2–3 turning-point plies on the horizontal Top Move Strip, step through moments on `<ChessBoard previewState>` (routing direct board moves including `Q/R/B/N` promotions to `/api/games/{id}/review/attempt` and never `/api/move`), provide **Hint**, **Plan Mode**, **Reveal Answer** + **Show me**, **Fork from here**, **Next Moment**, and **Exit Review** (`Esc`), and display plain fallback badges whenever `fallback: true`.
 
 #### Scenario: Stepping through Key Moments and exiting via Esc
 - **WHEN** the player clicks **Review Key Moments**, retries Moment 1 on the board, clicks **Fork from here** or presses `Esc`

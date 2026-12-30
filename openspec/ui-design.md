@@ -1,6 +1,6 @@
 # UI/UX Layout, Visual Design, and Move-Strip Fork Specification
 
-Canonical UI/UX specification shared across Phases 4–10 (`core-play-app`, `plan-mode-engine`, `plan-coach-and-socratic-hints`, `plan-conversation-and-branches`, `game-forking-and-coach-ui-tools`, `chess-fundamentals-onboarding`, and `adaptive-skill-coaching`).
+Canonical UI/UX specification shared across Phases 4–11 (`core-play-app`, `plan-mode-engine`, `plan-coach-and-socratic-hints`, `plan-conversation-and-branches`, `game-forking-and-coach-ui-tools`, `chess-fundamentals-onboarding`, `adaptive-skill-coaching`, and `post-game-key-moments-review`).
 
 ## 1. Workspace Layout (Laptop-First 2-Column Split + Top Move Strip)
 
@@ -26,10 +26,13 @@ Designed to keep the SVG chess board large and uncramped on 13–14" laptop scre
 +------------------------------------+------------------------------------+
 ```
 
-- **Top App Bar**: Compact single row with `Play` | `Learn` navigation tabs, Difficulty / Adaptive target pill (opens Progress & Focus drawer in Phase 10), LLM Model selector (honoring `LLM_MODEL`), Saved Games drawer trigger, Eval Bar toggle (OFF by default), and Audio Mute toggle.
+- **Top App Bar**: Compact single row with `Play` | `Learn` navigation tabs, Difficulty / Adaptive target pill (opens Progress & Focus drawer in Phase 10), LLM Model selector (honoring `LLM_MODEL`, posting changes to `POST /api/model`), Saved Games drawer trigger, Eval Bar toggle (OFF by default), and Audio Mute toggle.
+  - **Phase 4 chrome subset**: Phase 4 renders Play, the difficulty selector (manual presets only), Model, Games, Eval, Audio, the settings gear, New Game color + level controls, Undo, Flip, Resign, Draw, and Copy/Download PGN. `Learn` is visible and disabled until Phase 9. **Plan** appears in Phase 5, **Hint** in Phase 6, the chat composer in Phase 7, Fork popover actions in Phase 8, Adaptive in Phase 10, and **Review Key Moments** in Phase 11. Later-phase controls stay absent or disabled until their phase lands.
+  - **New Game**: Opens a compact color picker (`White` / `Black`, default `White`) plus the current difficulty. Confirming starts `POST /api/new_game`.
+  - **Settings gear**: Opens a read-only local status popover showing Stockfish path/found state, SQLite path, `LLM_API`, and the active model. Model changes stay on the header Model selector.
 - **Horizontal Past Moves Strip (Across the Top)**:
   - Horizontally scrollable single-row filmstrip spanning above the 2-column workspace (`1. e4 e5 · 2. Nf3 Nc6 · ...`), auto-scrolling smoothly to keep the active/latest ply in view.
-  - Plies with **Saved Plans** (Phase 7) show a subtle amber dot badge; plies with **Playable Forks** (Phase 8) show a compact indigo branch icon + count (`⑂ 2`).
+  - Plies with **Saved Plans** (Phase 7) show a subtle amber dot badge; plies with **Playable Forks** (Phase 8) show a compact indigo branch icon + count (`⑂ 2`); Phase 11 key-moment plies show a distinct rose/amber ring.
 - **Left Column — Board Zone**:
   - Optional slim vertical **Eval Bar** alongside the left edge of the board (hidden by default; toggleable in the header).
   - **Captured pieces & material delta (`+3`)** strips directly above (opponent) and below (player) the board, flipping cleanly when board orientation flips.
@@ -95,11 +98,11 @@ Mainline prefix (muted): 1. e4 e5 ... 6. Bc4  ▸  [⑂ Fork: "Try Na5" ▾]  [R
   - Hidden by default so learners calculate on their own rather than watching engine numbers swing; toggled on/off anytime via a header button (persisted in `localStorage`).
   - When toggled ON, renders a slim vertical White/Black proportional bar next to the board driven by `AnalysisEngine`'s White-POV `PackedScore` (`cp` mapped via sigmoid clamp, `mate` pinned to 100% with `M#` label).
 - **Captured Pieces & Material Advantage (`+N`)**:
-  - Displayed cleanly above and below the board using mini SVG piece silhouettes and net material advantage (`P=1, N=3, B=3, R=5, Q=9`) derived deterministically from the currently displayed FEN (updating smoothly during historical preview, Plan Mode, and `show_line` replays).
+  - Displayed cleanly above and below the board using mini SVG piece silhouettes and net material advantage (`P=1, N=3, B=3, R=5, Q=9`). The Go backend derives captured-piece lists and `material_delta` from the currently displayed FEN and includes them in session/preview payloads so TypeScript never recounts chess material. Values update during historical preview, Plan Mode, and `show_line` replays.
 - **Keyboard Shortcuts**:
   - `ArrowLeft` / `ArrowRight`: step backward/forward through the Top Move Strip preview (or step an active **Show me** / `show_line` replay).
   - `Home` / `End`: jump to starting position / return to live position.
-  - `Escape`: close the Move/Fork popover, cancel an active `show_line` / **Show me** animation, exit Plan Mode, or exit historical preview back to live.
+  - `Escape`: close the Move/Fork popover, cancel an active `show_line` / **Show me** animation, exit Plan Mode, exit Key Moments review, or exit historical preview back to live.
   - All board/navigation shortcuts MUST ignore key events when focus is inside an `<input>`, `<textarea>`, or `<select>` (e.g., Coach Chat composer or Plan note input).
 - **Muteable Audio Cues**:
   - Lightweight synthesized Web Audio API cues (zero external audio asset files) for move, capture, check, castle/promotion, and game over — muted/unmuted anytime via a header toggle persisted in `localStorage`, and degrading silently in headless/test environments without Web Audio.

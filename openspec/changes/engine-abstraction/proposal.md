@@ -28,8 +28,7 @@ Building an interactive chess teacher from scratch in Go benefits from isolating
 
 ## Impact
 
-- **Project setup**: Go module configuration, Laravel Go scaffold, and version-control ignore rules.
-- **Backend**: New Go engine abstraction and chess-helper packages.
+- **Backend**: New Go engine abstraction and chess-helper packages on top of the Phase 0 scaffold.
 - **Downstream specs**: `core-play-app`, `plan-mode-engine`, `plan-coach-and-socratic-hints`, `plan-conversation-and-branches`, `game-forking-and-coach-ui-tools`, and `adaptive-skill-coaching` all consume `AnalysisEngine`, `OpponentEngine`, and the shared deterministic helpers.
 - **Tests**: `go test` unit and integration tests covering real Stockfish UCI behavior when available, position immutability, goroutine concurrency safety, null-move check guard, binary discovery, custom MultiPV opponent selection, clean shutdown, move grading, attacker/defender inspection, and fake engines.
 - **Out of Scope**: Bundling Stockfish binaries or implementing a Maia engine (kept cleanly pluggable via `OpponentEngine`).

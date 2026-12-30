@@ -7,7 +7,7 @@ Adds an interactive, non-destructive Plan workflow to the Play tab so players ca
 ## ADDED Requirements
 
 ### Requirement: Entering and exiting Plan mode on the Play tab
-The Play tab MUST provide a **Plan** button when it is the player's turn in an active game. Entering Plan mode MUST display a clear `"Planning"` banner, an optional `"What are you trying to do?"` text input, and **Undo**, **Done**, and **Cancel** controls.
+The Play tab MUST provide a **Plan** button when it is the human player's turn in an active game, including when the human is Black. Entering Plan mode MUST display a clear `"Planning"` banner, an optional `"What are you trying to do?"` text input, and **Undo**, **Done**, and **Cancel** controls. `Escape` MUST cancel Plan Mode and restore the live position.
 
 #### Scenario: Entering Plan mode
 - **WHEN** the player clicks **Plan** during their turn on the Play tab
@@ -41,7 +41,7 @@ Clicking **Done** (enabled once at least 1 ply has been entered) MUST submit the
 
 #### Scenario: Submitting a valid plan
 - **WHEN** the player clicks **Done** after entering 1–8 legal planning moves
-- **THEN** the board returns to the real position, `/api/plan/check` is called with the current `generation`, UCI moves, and note, and the resulting move-by-move verdict card is rendered
+- **THEN** the board returns to the real position, `/api/plan/check` is called with the current `generation`, UCI moves, and note, the response includes `plan_id`, and the resulting move-by-move verdict card is rendered
 
 #### Scenario: Plan invalidated by live game change
 - **WHEN** the player clicks **New Game**, **Undo**, **Resign**, or loads another game while a plan is open or in flight
