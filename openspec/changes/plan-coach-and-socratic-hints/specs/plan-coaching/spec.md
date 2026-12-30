@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Turns verified Phase 2 plan-check facts into warm, concise, plain-English coaching delivered in three user-triggered progressive disclosure steps (Nudge, Pointer, Answer) without leaking the answer prematurely or inventing player motives.
+Turns verified Phase 5 plan-check facts into warm, concise, plain-English coaching delivered in three user-triggered progressive disclosure steps (Nudge, Pointer, Answer) without leaking the answer prematurely or inventing player motives.
 
 ## ADDED Requirements
 
@@ -36,7 +36,7 @@ Plan coaching prose MUST be short, warm, direct plain English that refers to pie
 - **THEN** the coach can credit the sound first moves and describes `"their pawn on h3"` rather than bare notation alone
 
 ### Requirement: No-LLM template continuity
-When no LLM server is running or the LLM fails verification after retry, every plan coaching step (`nudge`, `pointer`, `answer`) MUST still return a useful deterministic template derived from Phase 2 facts and MUST be labeled as a fallback.
+When no LLM server is running or the LLM fails verification after retry, every plan coaching step (`nudge`, `pointer`, `answer`) MUST still return a useful deterministic template derived from Phase 5 facts and MUST be labeled with `fallback: true` and `fallback_reason`.
 
 #### Scenario: Nudge, Pointer, and Answer with LLM offline
 - **WHEN** the player clicks **Nudge**, **Pointer**, or **Answer** while no LLM server is reachable
