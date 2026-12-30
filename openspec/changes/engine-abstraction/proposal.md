@@ -6,8 +6,7 @@ Building an interactive chess teacher from scratch in Go benefits from isolating
 
 ## What Changes
 
-- Initialize the Go 1.27+ / Laravel Go project foundation (dependency manifest declaring `github.com/corentings/chess/v3` and Laravel Go, plus version-control ignore rules excluding build artifacts, frontend dependencies, and local SQLite databases).
-- Implement an engine abstraction layer defining clean Go interfaces, shared deterministic chess/grading helpers, and Stockfish UCI implementations for two distinct roles:
+- Build on the Phase 0 Go 1.27+ / Laravel Go scaffold to implement an engine abstraction layer defining clean Go interfaces, shared deterministic chess/grading helpers, and Stockfish UCI implementations (with automatic subprocess crash/hang recovery and bounded restart) for two distinct roles:
   - **`AnalysisEngine` (`StockfishAnalysisEngine`)**: concurrency-safe full-strength analysis operations (`TopMoves`, `EvaluateMove`, `EvaluateBoard`, `NullMoveThreat`, `Name`, `Close`) serialized with an internal `sync.Mutex`, always operating on position copies with `context.Context` cancellation support.
   - **`OpponentEngine` (`StockfishOpponentEngine`)**: concurrency-safe strength-configurable opponent operations (`Configure`, `PlayMove`, `Close`) serialized with its own internal `sync.Mutex`, supporting both named preset `Levels` (`beginner` through `max`) and custom Elo/Skill/depth/MultiPV soft-selection configurations required by `adaptive-skill-coaching`.
 - Provide shared deterministic chess and evaluation helpers in the engine layer:
