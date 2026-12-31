@@ -89,9 +89,19 @@ export function usePlaySession({ initial, api = createPlayApi(), onMovePlayed }:
                     applyStatus(response.status);
                     onMovePlayed?.(uci);
                     const coachPly = response.grade.ply ?? response.status.history.length;
-                    void api.postMoveCoach(response.status.generation, coachPly).catch(() => {
-                        /* fire-and-forget; server persists fallback coach */
-                    });
+                    void api
+                        .postMoveCoach(response.status.generation, coachPly)
+                        .then(async () => {
+                            try {
+                                const status = await api.getStatus();
+                                applyStatus(status);
+                            } catch {
+                                /* status refresh after coach is best-effort */
+                            }
+                        })
+                        .catch(() => {
+                            /* keep board state; server may still persist coach */
+                        });
                 },
             );
         },

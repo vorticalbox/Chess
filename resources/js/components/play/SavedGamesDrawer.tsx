@@ -42,7 +42,8 @@ export default function SavedGamesDrawer({ open, games, loading, onClose, onLoad
                                     </div>
                                     <div className="mt-1 text-xs text-slate-400">
                                         {g.status}
-                                        {g.result ? ` · ${g.result}` : ''} · {g.move_count} plies
+                                        {g.result ? ` · ${g.result}` : ''}
+                                        {typeof g.move_count === 'number' ? ` · ${g.move_count} plies` : ''}
                                     </div>
                                 </button>
                             </li>
