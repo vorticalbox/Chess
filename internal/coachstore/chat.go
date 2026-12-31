@@ -1,0 +1,39 @@
+package coachstore
+
+import (
+	"context"
+	"fmt"
+
+	"go.laravel.com/model"
+)
+
+// AppendChatMessage inserts a chat_messages row. Empty CreatedAt is filled
+// with the current RFC3339 UTC timestamp. Empty BranchID, UIActionsJSON, and
+// FallbackReason receive the schema defaults "main", "[]", and "".
+func (s *Store) AppendChatMessage(ctx context.Context, msg *ChatMessage) error {
+	if msg == nil {
+		return fmt.Errorf("coachstore: chat message is nil")
+	}
+
+	ctx = s.Context(ctx)
+	if msg.CreatedAt == "" {
+		msg.CreatedAt = NowTimestamp()
+	}
+	if msg.BranchID == "" {
+		msg.BranchID = MainBranchID
+	}
+	if msg.UIActionsJSON == "" {
+		msg.UIActionsJSON = "[]"
+	}
+
+	return model.Create(ctx, msg)
+}
+
+// ListChatMessages returns every chat_messages row for gameID, ordered by id ASC.
+func (s *Store) ListChatMessages(ctx context.Context, gameID string) ([]ChatMessage, error) {
+	ctx = s.Context(ctx)
+	return model.Query[ChatMessage]().
+		WhereEq("game_id", gameID).
+		OrderBy("id").
+		Get(ctx)
+}
