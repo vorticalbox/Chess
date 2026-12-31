@@ -1,0 +1,33 @@
+package coachstore
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+)
+
+// DeleteChatMessagesAfterPly removes chat_messages rows for gameID whose
+// ply_index is strictly greater than ply. Rows at ply are kept (locked
+// half-move count after undo).
+func (s *Store) DeleteChatMessagesAfterPly(ctx context.Context, gameID string, ply int64) error {
+	ctx = s.Context(ctx)
+	_, err := db.Table("chat_messages").
+		WhereEq("game_id", gameID).
+		WhereGt("ply_index", ply).
+		Delete(ctx)
+	return err
+}
+
+// DeleteCoachingMetricsAfterPly removes coaching_metrics rows for gameID
+// whose ply is set and strictly greater than ply. Rows at ply are kept.
+// Metrics with NULL ply (for example game_summary) are never deleted here so
+// undo trim does not drop end-of-game summaries keyed only by game_id.
+func (s *Store) DeleteCoachingMetricsAfterPly(ctx context.Context, gameID string, ply int64) error {
+	ctx = s.Context(ctx)
+	_, err := db.Table("coaching_metrics").
+		WhereEq("game_id", gameID).
+		WhereNotNull("ply").
+		WhereGt("ply", ply).
+		Delete(ctx)
+	return err
+}
