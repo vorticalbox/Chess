@@ -29,7 +29,7 @@ func ListGames(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.JSON(games)
+	return web.JSON(map[string]any{"games": games})
 }
 
 // Profile returns the learner profile summary and runtime settings fields.
