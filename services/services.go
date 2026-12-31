@@ -116,19 +116,22 @@ func New(env *config.Env, app *laravel.App) *Services {
 
 func openCoachStore(env *config.Env, app *laravel.App) (*coachstore.Store, string, error) {
 	basePath := app.Config().App.BasePath
-	if env.String("APP_ENV") == "testing" {
-		if _, ok := env.Lookup("CHESS_COACH_DB"); !ok {
-			coachPath := coachstore.MemoryPath
-			store, err := coachstore.Open(coachstore.Options{
-				Path:     coachPath,
-				BasePath: basePath,
-			})
-			return store, coachstore.ResolvePath(coachPath, basePath), err
-		}
-	}
 	coachPath := env.String("CHESS_COACH_DB", coachstore.DefaultDBPath)
-	store, err := coachstore.OpenFromEnv(env, basePath)
+	if env.String("APP_ENV") == "testing" && isDefaultCoachDB(coachPath, basePath) {
+		coachPath = coachstore.MemoryPath
+	}
+	store, err := coachstore.Open(coachstore.Options{
+		Path:     coachPath,
+		BasePath: basePath,
+	})
 	return store, coachstore.ResolvePath(coachPath, basePath), err
+}
+
+func isDefaultCoachDB(path, basePath string) bool {
+	if path == "" || path == coachstore.DefaultDBPath {
+		return true
+	}
+	return coachstore.ResolvePath(path, basePath) == coachstore.ResolvePath(coachstore.DefaultDBPath, basePath)
 }
 
 // From returns application services from a request or job context.
