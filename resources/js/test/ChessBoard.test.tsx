@@ -56,6 +56,30 @@ describe('ChessBoard', () => {
         const rank2 = document.querySelector('[data-coord="rank"][data-rank="2"]');
         expect(rank2).toHaveAttribute('data-label-tone', 'walnut-square');
         expect(rank2).toHaveAttribute('fill', '#eddcc4');
+
+        const fileY = Number(fileA?.getAttribute('y'));
+        const a1Y = Number((a1!.firstElementChild as SVGRectElement).getAttribute('y'));
+        expect(fileY).toBeGreaterThan(a1Y);
+        expect(fileY).toBeLessThan(a1Y + 50);
+    });
+
+    it('places file labels on the bottom rank when oriented for Black', () => {
+        render(
+            <ChessBoard
+                fen={START_FEN}
+                legal_moves={{}}
+                human_color="black"
+                size={400}
+                onMove={vi.fn()}
+            />,
+        );
+
+        const fileH = document.querySelector('[data-coord="file"][data-file="h"]');
+        const h8 = document.querySelector('[data-square="h8"]');
+        const fileY = Number(fileH?.getAttribute('y'));
+        const h8Y = Number((h8!.firstElementChild as SVGRectElement).getAttribute('y'));
+        expect(fileY).toBeGreaterThan(h8Y);
+        expect(fileY).toBeLessThan(h8Y + 50);
     });
 
     it('calls onMove only for server-listed legal UCIs', () => {

@@ -5,7 +5,8 @@ export type PackedScore = {
 };
 
 export type BoardEval = {
-    score: PackedScore;
+    cp?: number | null;
+    mate?: number | null;
     terminal: boolean;
     outcome?: string;
     method?: string;

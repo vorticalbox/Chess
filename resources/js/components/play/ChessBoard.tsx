@@ -372,7 +372,7 @@ export default function ChessBoard(props: ChessBoardProps) {
         const bottomRank = orientation === 'white' ? 0 : 7;
         const fileIndex = orientation === 'white' ? visualFile : 7 - visualFile;
         const walnut = isWalnutSquare(fileIndex, bottomRank);
-        const yRank = orientation === 'white' ? 0 : 7;
+        const yRank = 7;
         const x = visualFile * squareSize + squareSize * 0.08;
         const y = yRank * squareSize + squareSize * 0.92;
         labelNodes.push(
