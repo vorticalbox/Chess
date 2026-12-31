@@ -41,6 +41,8 @@ export type HistoryFrame = {
     san?: string;
     uci?: string;
     ply: number;
+    from?: string;
+    to?: string;
     material: MaterialSnapshot;
 };
 
@@ -101,8 +103,8 @@ export type ChatMessage = {
 export type CoachCardKind = 'move_grade' | 'coach' | 'divider';
 
 export type CoachCard = {
-    id: string;
-    kind: CoachCardKind;
+    id?: string;
+    kind?: CoachCardKind;
     ply_index: number;
     /** Move grade summary (when kind is move_grade). */
     grade_code?: string;
@@ -118,7 +120,7 @@ export type CoachCard = {
 
 export type LevelOption = {
     key: string;
-    label: string;
+    label?: string;
     target_elo: number;
 };
 
@@ -163,10 +165,17 @@ export type MoveGradeResult = {
     code: string;
     label: string;
     loss_cp: number;
+    ply?: number;
 };
 
-export type MoveResponse = PlayStatus & {
-    grade?: MoveGradeResult;
+export type MoveResponse = {
+    grade: MoveGradeResult;
+    status: PlayStatus;
+};
+
+export type DrawResponse = {
+    accepted: boolean;
+    status: PlayStatus;
 };
 
 export type ProfileCounts = {
