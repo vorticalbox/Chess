@@ -13,8 +13,9 @@ import (
 )
 
 // CoachStore is the repository contract later phases inject. Open and
-// OpenFromEnv are package constructors, not interface methods. *Store
-// implements this interface once later slices add the remaining methods.
+// OpenFromEnv are package constructors, not interface methods.
+var _ CoachStore = (*Store)(nil)
+
 type CoachStore interface {
 	Close(ctx context.Context) error
 
