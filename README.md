@@ -128,6 +128,7 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 
 - **New Game** — pick White or Black and a difficulty level; Stockfish plays first when you are Black.
 - **Undo** — pops the last human move and the engine reply when both exist; disabled until you have at least one ply on the mainline.
+- **Flip** — orients the board from the other side without changing the game.
 - **Resign** and **Draw** — active-game only; draw follows engine-backed claims and Stockfish-gated mutual agreement.
 - **Saved Games** — list and load games from `CHESS_COACH_DB`.
 - **Difficulty** — header preset selector (`POST /api/level`); **Model** — header LLM model selector (`POST /api/model`).
@@ -141,7 +142,7 @@ Past moves across the top support click-to-preview with a “Back to live” con
 
 ### Phase 4 chrome only
 
-The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). **Plan**, **Hint**, the chat composer, Fork popover, Adaptive difficulty pill, and **Review Key Moments** are not part of Phase 4.
+The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Phase 4 also includes the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, and Copy/Download PGN. **Plan**, **Hint**, the chat composer, Fork popover, Adaptive difficulty pill, and **Review Key Moments** are not part of Phase 4.
 
 ### CSRF on local HTTP
 
