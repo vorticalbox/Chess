@@ -144,17 +144,6 @@ func jsonModelIsOpenAIReasoning(model any) bool {
 	if !ok {
 		return false
 	}
-	return isOpenAIReasoningModelName(name)
-}
-
-// isOpenAIReasoningModelName matches the OpenAI reasoning prefixes from the
-// adapter spec. Slice B owns the exported IsOpenAIReasoningModel helper;
-// this copy keeps the RoundTripper independent of that parallel slice.
-func isOpenAIReasoningModelName(model string) bool {
-	name := strings.ToLower(strings.TrimSpace(model))
-	name = strings.TrimPrefix(name, "openai/")
-	return strings.HasPrefix(name, "o1") ||
-		strings.HasPrefix(name, "o3") ||
-		strings.HasPrefix(name, "o4") ||
-		strings.HasPrefix(name, "gpt-5")
+	name = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(name)), "openai/")
+	return IsOpenAIReasoningModel(name, Config{})
 }
