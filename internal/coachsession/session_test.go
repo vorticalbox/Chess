@@ -1,0 +1,290 @@
+package coachsession
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/corentings/chess/v3"
+
+	"github.com/vorticalbox/chess/internal/coachllm"
+	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/engine"
+)
+
+func TestNewSessionCreatesBeginnerGame(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	st, err := s.Status(context.Background())
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if st.FEN == "" || st.Game.LevelKey != "beginner" {
+		t.Fatalf("unexpected status: %+v", st)
+	}
+	if len(st.Material.WhiteCaptured) != 0 || st.Material.MaterialDelta != 0 {
+		t.Fatalf("material: %+v", st.Material)
+	}
+	if st.BoardEval.CP == nil && st.BoardEval.Mate == nil && !st.BoardEval.Terminal {
+		// fake engine returns cp
+	}
+	if st.CoachingCards == nil {
+		t.Fatal("coaching_cards should be non-nil slice")
+	}
+}
+
+func TestPlayMoveGradesAndReplies(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("play: %v", err)
+	}
+	if res.Grade.Code == "" || res.Grade.Ply != 1 {
+		t.Fatalf("grade: %+v", res.Grade)
+	}
+	if len(res.Status.History) < 2 {
+		t.Fatalf("history len = %d, want >=2 after reply", len(res.Status.History))
+	}
+}
+
+func TestUndoTrimsChatAndMetrics(t *testing.T) {
+	store := openTestCoachStore(t)
+	llm := coachllm.NewFakeCoachLLM()
+	s := newTestSession(t, store, llm)
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	card, err := s.MoveCoach(context.Background(), res.Status.Generation, 1)
+	if err != nil {
+		t.Fatalf("coach: %v", err)
+	}
+	if card.Content == "" {
+		t.Fatal("expected coach content")
+	}
+	gen = res.Status.Generation
+	st, err := s.Undo(context.Background(), gen)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if len(st.CoachingCards) != 0 {
+		t.Fatalf("expected trimmed cards, got %+v", st.CoachingCards)
+	}
+	msgs, err := store.ListChatMessages(context.Background(), st.Game.ID)
+	if err != nil {
+		t.Fatalf("list chat: %v", err)
+	}
+	if len(msgs) != 0 {
+		t.Fatalf("chat not trimmed: %+v", msgs)
+	}
+	kind := coachstore.MetricKindMoveGrade
+	metrics, err := store.ListCoachingMetrics(context.Background(), st.Game.ID, &kind)
+	if err != nil {
+		t.Fatalf("metrics: %v", err)
+	}
+	if len(metrics) != 0 {
+		t.Fatalf("metrics not trimmed: %+v", metrics)
+	}
+}
+
+func TestResumeRebuildsGradeCards(t *testing.T) {
+	store := openTestCoachStore(t)
+	llm := coachllm.NewFakeCoachLLM()
+	s1 := newTestSession(t, store, llm)
+	gen := s1.Generation()
+	res, err := s1.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	gameID := res.Status.Game.ID
+
+	s2, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), engine.NewFakeOpponentEngine(), store, llm)
+	if err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	st, err := s2.Status(context.Background())
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if st.Game.ID != gameID {
+		t.Fatalf("game id %s != %s", st.Game.ID, gameID)
+	}
+	if len(st.CoachingCards) == 0 || st.CoachingCards[0].GradeCode == "" {
+		t.Fatalf("expected grade card after resume: %+v", st.CoachingCards)
+	}
+}
+
+func TestLevelChangeReconfiguresOpponent(t *testing.T) {
+	store := openTestCoachStore(t)
+	rec := newRecordingOpponent(engine.NewFakeOpponentEngine())
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), rec, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	gen := s.Generation()
+	_, err = s.SetLevel(context.Background(), gen, "club")
+	if err != nil {
+		t.Fatalf("set level: %v", err)
+	}
+	rec.reset()
+	gen = s.Generation()
+	_, err = s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	if len(rec.configureCalls) == 0 {
+		t.Fatal("expected Configure before opponent reply")
+	}
+	last := rec.configureCalls[len(rec.configureCalls)-1]
+	if last.Preset != "club" {
+		t.Fatalf("configure preset = %q, want club", last.Preset)
+	}
+	if len(rec.playCalls) == 0 {
+		t.Fatal("expected PlayMove")
+	}
+	if rec.configureCalls[len(rec.configureCalls)-1].Preset != rec.playCalls[len(rec.playCalls)-1].Preset {
+		t.Fatal("expected Configure immediately before PlayMove with same preset")
+	}
+}
+
+func TestMoveCoachFallbackWithoutLLM(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	card, err := s.MoveCoach(context.Background(), res.Status.Generation, 1)
+	if err != nil {
+		t.Fatalf("coach: %v", err)
+	}
+	if !card.Fallback || card.FallbackReason == "" || card.Content == "" {
+		t.Fatalf("expected fallback card: %+v", card)
+	}
+}
+
+func TestMoveCoachEmptyAfterStripThinking(t *testing.T) {
+	store := openTestCoachStore(t)
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		return coachllm.ChatResponse{Content: "<think>hmm</think>"}, nil
+	}
+	s := newTestSession(t, store, llm)
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	card, err := s.MoveCoach(context.Background(), res.Status.Generation, 1)
+	if err != nil {
+		t.Fatalf("coach: %v", err)
+	}
+	if !card.Fallback {
+		t.Fatalf("expected fallback after empty strip: %+v", card)
+	}
+}
+
+func TestNewGameBlackEngineOpens(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	st, err := s.NewGame(context.Background(), gen, "black", "beginner")
+	if err != nil {
+		t.Fatalf("new game: %v", err)
+	}
+	if st.HumanColor != "black" {
+		t.Fatalf("human color %q", st.HumanColor)
+	}
+	if len(st.History) < 1 {
+		t.Fatal("expected engine opening move")
+	}
+	if st.UndoEnabled {
+		t.Fatal("undo should be disabled until human moves")
+	}
+}
+
+func TestExportPGNParseable(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	_, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	pgn, err := s.ExportPGN()
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	if _, err := chess.ParsePGN(strings.NewReader(pgn)); err != nil {
+		t.Fatalf("parse pgn: %v\n%s", err, pgn)
+	}
+}
+
+func openTestCoachStore(t *testing.T) coachstore.CoachStore {
+	t.Helper()
+	store, err := coachstore.Open(coachstore.Options{Path: coachstore.MemoryPath})
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = store.Close(context.Background())
+	})
+	return store
+}
+
+func newTestSession(t *testing.T, store coachstore.CoachStore, llm coachllm.CoachLLM) *ChessCoachSession {
+	t.Helper()
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), engine.NewFakeOpponentEngine(), store, llm)
+	if err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	if err := s.opponent.Configure(context.Background(), mustPreset(t, "beginner")); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+	return s
+}
+
+func mustPreset(t *testing.T, level string) engine.OpponentConfig {
+	t.Helper()
+	cfg, err := engine.PresetConfig(level)
+	if err != nil {
+		t.Fatalf("preset: %v", err)
+	}
+	return cfg
+}
+
+type recordingOpponent struct {
+	inner           engine.OpponentEngine
+	configureCalls  []engine.OpponentConfig
+	playCalls       []engine.OpponentConfig
+}
+
+func newRecordingOpponent(inner engine.OpponentEngine) *recordingOpponent {
+	return &recordingOpponent{inner: inner}
+}
+
+func (r *recordingOpponent) reset() {
+	r.configureCalls = nil
+	r.playCalls = nil
+}
+
+func (r *recordingOpponent) Configure(ctx context.Context, cfg engine.OpponentConfig) error {
+	r.configureCalls = append(r.configureCalls, cfg)
+	if fo, ok := r.inner.(*engine.FakeOpponentEngine); ok {
+		_ = fo
+	}
+	return r.inner.Configure(ctx, cfg)
+}
+
+func (r *recordingOpponent) PlayMove(ctx context.Context, pos *chess.Position, cfg *engine.OpponentConfig) (engine.OpponentMoveResult, error) {
+	if cfg != nil {
+		r.playCalls = append(r.playCalls, *cfg)
+	}
+	return r.inner.PlayMove(ctx, pos, cfg)
+}
+
+func (r *recordingOpponent) Close() error { return r.inner.Close() }

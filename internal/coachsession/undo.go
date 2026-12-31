@@ -1,0 +1,99 @@
+package coachsession
+
+import (
+	"context"
+
+	"github.com/corentings/chess/v3"
+
+	"github.com/vorticalbox/chess/internal/coachstore"
+)
+
+// Undo rewinds the last human/engine pair or a single human ply and trims SQLite.
+func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if generation != s.generation {
+		return Status{}, ErrStaleGeneration
+	}
+	if !s.undoEnabled() {
+		return Status{}, ErrUndoNotAllowed
+	}
+	if len(s.history) == 0 {
+		return Status{}, ErrUndoNotAllowed
+	}
+
+	remove := 1
+	if len(s.history) >= 2 {
+		branch := activeBranch(s.loaded)
+		startFEN := branch.StartFEN
+		if startFEN == "" {
+			startFEN = coachstore.StandardStartFEN
+		}
+		pos, _ := chess.ParseFEN(startFEN)
+		codec := chess.UCI()
+		for i := 0; i < len(s.history)-1; i++ {
+			move, _ := codec.Decode(pos, s.history[i])
+			pos = pos.Update(move)
+		}
+		lastMover := pos.Turn()
+		if lastMover != s.humanColor {
+			pos2, _ := chess.ParseFEN(startFEN)
+			for i := 0; i < len(s.history)-2; i++ {
+				move, _ := codec.Decode(pos2, s.history[i])
+				pos2 = pos2.Update(move)
+			}
+			if pos2.Turn() == s.humanColor {
+				remove = 2
+			}
+		}
+	}
+
+	newLen := len(s.history) - remove
+	if newLen < 0 {
+		return Status{}, ErrUndoNotAllowed
+	}
+	s.history = s.history[:newLen]
+	s.humanMoveCount = countHumanPlies(s.history, s.humanColor, activeBranch(s.loaded).StartFEN)
+
+	branch := activeBranch(s.loaded)
+	startFEN := branch.StartFEN
+	if startFEN == "" {
+		startFEN = coachstore.StandardStartFEN
+	}
+	game, err := buildChessGame(startFEN, s.history)
+	if err != nil {
+		return Status{}, err
+	}
+	s.chessGame = game
+
+	gameID := s.loaded.Game.ID
+	newLength := int64(newLen)
+	if err := s.store.DeleteChatMessagesAfterPly(ctx, gameID, newLength); err != nil {
+		return Status{}, err
+	}
+	if err := s.store.DeleteCoachingMetricsAfterPly(ctx, gameID, newLength); err != nil {
+		return Status{}, err
+	}
+
+	filteredChat := s.loaded.Chat[:0]
+	for _, msg := range s.loaded.Chat {
+		if msg.PlyIndex <= newLength {
+			filteredChat = append(filteredChat, msg)
+		}
+	}
+	s.loaded.Chat = filteredChat
+
+	filteredMetrics := s.metrics[:0]
+	for _, m := range s.metrics {
+		if m.Ply == nil || *m.Ply <= newLength {
+			filteredMetrics = append(filteredMetrics, m)
+		}
+	}
+	s.metrics = filteredMetrics
+
+	if err := s.persistBranchAndGame(ctx); err != nil {
+		return Status{}, err
+	}
+	s.bumpGeneration()
+	return s.statusSnapshot(ctx)
+}
