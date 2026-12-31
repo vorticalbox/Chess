@@ -69,10 +69,11 @@ func Open(opts Options) (*Store, error) {
 		return nil, err
 	}
 
+	// ResolvePath already joins BasePath. Leave Config.BasePath empty so the
+	// SQLite driver does not join the same relative prefix a second time.
 	cfg := db.Config{
-		URL:      sqliteURL(path),
-		BasePath: opts.BasePath,
-		Name:     "coach",
+		URL:  sqliteURL(path),
+		Name: "coach",
 	}
 	if memory {
 		cfg.MaxConnections = 1
