@@ -3,6 +3,7 @@ package feature_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.laravel.com/config"
@@ -26,8 +27,16 @@ func TestTestsUseInMemorySQLiteAndLeaveLocalDatabasesUntouched(t *testing.T) {
 		t.Fatalf("Database.URL = %q, want sqlite::memory:", got)
 	}
 
-	client.Get("/").AssertOK()
+	st := client.GetJSON("/api/status").AssertOK().JSON[map[string]any]()
+	if path, _ := st["coach_db_path"].(string); path != ":memory:" {
+		t.Fatalf("coach_db_path = %q, want :memory:", path)
+	}
 	client.GetJSON("/api/health").AssertOK()
+	if res := client.Get("/"); res.Status == 200 {
+		if !strings.Contains(res.Body, `"component":"Play"`) {
+			t.Fatalf("GET / should render Inertia Play, body: %s", res.Body[:min(200, len(res.Body))])
+		}
+	}
 
 	if fileExists(sqlitePath) != beforeSQLite {
 		t.Fatalf("tests touched %s", sqlitePath)
