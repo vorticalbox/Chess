@@ -46,6 +46,29 @@ laravel migrate          # if the Laravel CLI is installed
 
 Replace the placeholder `APP_KEY` with `laravel key:generate --show` (or `go run . key:generate`) before any shared or production use.
 
+## Local persistence
+
+Phase 3 ships the `internal/coachstore` package (`CoachStore`) for local chess teaching state. HTTP auto-resume, Saved Games, and Play wiring land in Phase 4. `.env.example` documents `CHESS_COACH_DB`; leave it at the default unless you want a different coach database path.
+
+The app uses two SQLite databases:
+
+| File | Config | Role |
+| --- | --- | --- |
+| `storage/database.sqlite` | `DATABASE_URL` | Laravel sessions, cache, and jobs |
+| `.chess-coach/coach.db` | `CHESS_COACH_DB` | Games, move-tree branches, plans, chat, lessons, learner profile, and coaching metrics |
+
+`CHESS_COACH_DB` defaults to `.chess-coach/coach.db` when unset or blank (see `coachstore.DefaultDBPath` and `.env.example`). Relative paths resolve against the application base path. The `.chess-coach/` directory is gitignored, along with `*.db`, `*.db-wal`, `*.db-shm`, and the matching `*.sqlite*` sidecar names. File databases run in WAL mode, so a live `coach.db` may also create `coach.db-wal` and `coach.db-shm` next to it. Those sidecar files stay local.
+
+Laravel `go run . migrate` (and `migrate:fresh`) apply framework migrations on `DATABASE_URL` only. Coach schema is applied on the first `coachstore.Open` (or `OpenFromEnv`) call: the store creates the parent directory, opens its own SQLite pool, and runs `internal/coachstore/migrations`. Running `migrate:fresh` on the app database resets Laravel sessions, cache, and jobs and leaves `coach.db` unchanged.
+
+`games.status` uses three values:
+
+- `active` — unfinished, resumable games. `LatestActiveGame` selects only this status. v1 keeps unfinished games `active`.
+- `completed` — finished games (checkmate, draw, resign, and the other documented terminations).
+- `abandoned` — reserved for later use. v1 does not write this status. `CoachStore` still persists the value if a caller supplies it. `LatestActiveGame` ignores it, and profile counts exclude it from both active and completed totals.
+
+Package tests open `:memory:` or `t.TempDir()` databases and never touch `.chess-coach/coach.db` or `storage/database.sqlite`. Never commit `*.db` files, WAL sidecars, or the `.chess-coach/` directory.
+
 ## Run the app
 
 Development (Air reload for the Go server and queue worker, plus Vite):
@@ -187,7 +210,7 @@ LLM_TIMEOUT=180
 
 ## Verification
 
-Phase 2 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`. Phase 2 `coachllm` tests are included in `go test -race ./...`.
+Phase 3 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`. Phase 3 `coachstore` tests and Phase 2 `coachllm` tests run under `go test -race ./...`.
 
 ```bash
 go vet ./...
@@ -197,7 +220,7 @@ npm test
 npm run build
 ```
 
-Install frontend dependencies with `npm ci` before the npm scripts. Go tests use isolated in-memory SQLite and do not require a running LLM.
+Install frontend dependencies with `npm ci` before the npm scripts. Go tests use isolated in-memory or temporary SQLite databases and do not require a running LLM.
 
 Real Stockfish integration tests skip locally only when `FindStockfish` cannot resolve a binary. CI must run them. On Debian/Ubuntu, if `stockfish` is not on `PATH`, set `STOCKFISH=/usr/games/stockfish` before `go test -race ./...`.
 
