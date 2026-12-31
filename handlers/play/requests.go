@@ -1,0 +1,105 @@
+package play
+
+import (
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+
+	"github.com/vorticalbox/chess/internal/engine"
+)
+
+func levelChoices() []string {
+	return engine.LevelNames()
+}
+
+func humanColorChoices() []string {
+	return []string{"white", "black"}
+}
+
+// GenerationBody is the optimistic-lock field shared by mutating routes.
+type GenerationBody struct {
+	Generation int64 `json:"generation"`
+}
+
+func (f *GenerationBody) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Generation, rule.Required))
+}
+
+// NewGameRequest is POST /api/new_game input.
+type NewGameRequest struct {
+	Generation int64  `json:"generation"`
+	Color      string `json:"color"`
+	Level      string `json:"level"`
+}
+
+func (f *NewGameRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.Color, rule.Required, rule.In(humanColorChoices()...)),
+		rule.Field(&f.Level, rule.Required, rule.In(levelChoices()...)),
+	)
+}
+
+// ModelRequest is POST /api/model input.
+type ModelRequest struct {
+	Generation int64  `json:"generation"`
+	Model      string `json:"model"`
+}
+
+func (f *ModelRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.Model, rule.Required),
+	)
+}
+
+// LevelRequest is POST /api/level input.
+type LevelRequest struct {
+	Generation int64  `json:"generation"`
+	Level      string `json:"level"`
+}
+
+func (f *LevelRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.Level, rule.Required, rule.In(levelChoices()...)),
+	)
+}
+
+// MoveRequest is POST /api/move input.
+type MoveRequest struct {
+	Generation int64  `json:"generation"`
+	UCI        string `json:"uci"`
+}
+
+func (f *MoveRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.UCI, rule.Required, rule.Min(4), rule.Max(5)),
+	)
+}
+
+// MoveCoachRequest is POST /api/move/coach input.
+type MoveCoachRequest struct {
+	Generation int64 `json:"generation"`
+	Ply        int64 `json:"ply"`
+}
+
+func (f *MoveCoachRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.Ply, rule.Required, rule.Min(1)),
+	)
+}
+
+// LoadGameRequest is POST /api/games/load input.
+type LoadGameRequest struct {
+	Generation int64  `json:"generation"`
+	GameID     string `json:"game_id"`
+}
+
+func (f *LoadGameRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.GameID, rule.Required),
+	)
+}

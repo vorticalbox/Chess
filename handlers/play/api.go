@@ -1,0 +1,187 @@
+package play
+
+import (
+	"errors"
+	"net/http"
+
+	"go.laravel.com/web"
+
+	"github.com/vorticalbox/chess/internal/coachsession"
+	"github.com/vorticalbox/chess/services"
+)
+
+func sessionFrom(r *web.Request) *coachsession.ChessCoachSession {
+	return services.From(r.Context()).Session
+}
+
+// Status returns the live play snapshot JSON.
+func Status(r *web.Request) *web.Response {
+	st, err := sessionFrom(r).Status(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(st)
+}
+
+// ListGames returns saved games for the drawer.
+func ListGames(r *web.Request) *web.Response {
+	games, err := sessionFrom(r).ListGames(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(games)
+}
+
+// Profile returns the learner profile summary and runtime settings fields.
+func Profile(r *web.Request) *web.Response {
+	prof, err := sessionFrom(r).Profile(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(prof)
+}
+
+// PGN exports the active game as plain text.
+func PGN(r *web.Request) *web.Response {
+	text, err := sessionFrom(r).ExportPGN()
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.Text(text)
+}
+
+// NewGame starts or reuses a game with the requested color and level.
+func NewGame(r *web.Request) *web.Response {
+	form, err := r.Validate[NewGameRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).NewGame(r.Context(), form.Generation, form.Color, form.Level)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// SetModel switches the active coach LLM model.
+func SetModel(r *web.Request) *web.Response {
+	form, err := r.Validate[ModelRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).SetModel(r.Context(), form.Generation, form.Model)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// SetLevel updates the active game difficulty and reconfigures the opponent.
+func SetLevel(r *web.Request) *web.Response {
+	form, err := r.Validate[LevelRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).SetLevel(r.Context(), form.Generation, form.Level)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// Move plays a human UCI move and returns grading plus updated status.
+func Move(r *web.Request) *web.Response {
+	form, err := r.Validate[MoveRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, err := sessionFrom(r).PlayMove(r.Context(), form.Generation, form.UCI)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
+// MoveCoach generates grounded commentary for a completed human ply.
+func MoveCoach(r *web.Request) *web.Response {
+	form, err := r.Validate[MoveCoachRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	card, err := sessionFrom(r).MoveCoach(r.Context(), form.Generation, form.Ply)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(card)
+}
+
+// Undo rewinds the last ply pair and trims persisted coach data.
+func Undo(r *web.Request) *web.Response {
+	form, err := r.Validate[GenerationBody]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).Undo(r.Context(), form.Generation)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// Resign completes the active game for the opponent's win.
+func Resign(r *web.Request) *web.Response {
+	form, err := r.Validate[GenerationBody]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).Resign(r.Context(), form.Generation)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// Draw claims or offers a draw on the active game.
+func Draw(r *web.Request) *web.Response {
+	form, err := r.Validate[GenerationBody]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, err := sessionFrom(r).Draw(r.Context(), form.Generation)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
+// LoadGame switches the session to a saved game aggregate.
+func LoadGame(r *web.Request) *web.Response {
+	form, err := r.Validate[LoadGameRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).LoadGame(r.Context(), form.Generation, form.GameID)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+func respondSessionErr(err error) *web.Response {
+	if errors.Is(err, coachsession.ErrStaleGeneration) {
+		return web.Abortf(http.StatusBadRequest, "stale generation: refresh status and try again")
+	}
+	if errors.Is(err, coachsession.ErrGameCompleted) {
+		return web.Abortf(http.StatusConflict, "game is already completed")
+	}
+	if errors.Is(err, coachsession.ErrIllegalMove) {
+		return web.Abortf(http.StatusBadRequest, "illegal move")
+	}
+	if errors.Is(err, coachsession.ErrUndoNotAllowed) {
+		return web.Abortf(http.StatusBadRequest, "undo is not allowed right now")
+	}
+	if errors.Is(err, coachsession.ErrNoActiveGame) {
+		return web.Abortf(http.StatusBadRequest, "no active game")
+	}
+	return web.Fail(err)
+}
