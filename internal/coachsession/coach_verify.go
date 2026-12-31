@@ -34,7 +34,7 @@ func VerifyMoveCoach(facts MoveCoachFacts, text string) error {
 	if text == "" {
 		return fmt.Errorf("empty coaching text")
 	}
-	allowedSquares := squaresOnBoards(facts.FENBefore, facts.FENAfter)
+	allowedSquares := allowedCoachSquares(facts)
 	allowedUCI := map[string]bool{strings.ToLower(facts.PlayedUCI): true}
 	allowedSAN := map[string]bool{strings.TrimSpace(facts.PlayedSAN): true}
 	if gradeAllowsBestMove(facts.GradeCode) && facts.BestSAN != "" {
@@ -66,21 +66,38 @@ func VerifyMoveCoach(facts MoveCoachFacts, text string) error {
 	return nil
 }
 
-func squaresOnBoards(fens ...string) map[string]bool {
+func allowedCoachSquares(facts MoveCoachFacts) map[string]bool {
 	out := map[string]bool{}
-	for _, fen := range fens {
+	addTextSquares := func(text string) {
+		for _, sq := range squareRe.FindAllString(text, -1) {
+			out[strings.ToLower(sq)] = true
+		}
+	}
+	uci := strings.ToLower(strings.TrimSpace(facts.PlayedUCI))
+	if len(uci) >= 4 {
+		out[uci[0:2]] = true
+		out[uci[2:4]] = true
+	}
+	addOccupied := func(fen string) {
 		if fen == "" {
-			continue
+			return
 		}
-		if _, err := chess.ParseFEN(fen); err != nil {
-			continue
+		pos, err := chess.ParseFEN(fen)
+		if err != nil {
+			return
 		}
-		for file := 'a'; file <= 'h'; file++ {
-			for rank := 1; rank <= 8; rank++ {
-				sq := string([]byte{byte(file), byte('0' + rank)})
-				out[sq] = true
+		board := pos.Board()
+		for sq := chess.A1; sq <= chess.H8; sq++ {
+			if board.Piece(sq) != chess.NoPiece {
+				out[sq.String()] = true
 			}
 		}
+	}
+	addOccupied(facts.FENBefore)
+	addOccupied(facts.FENAfter)
+	addTextSquares(facts.PlayedSAN)
+	if gradeAllowsBestMove(facts.GradeCode) {
+		addTextSquares(facts.BestSAN)
 	}
 	return out
 }

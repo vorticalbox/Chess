@@ -6,9 +6,10 @@ import "context"
 // otherwise it returns an error. ListModels returns Models or a single
 // DefaultModel entry. DefaultModel returns Default when set.
 type FakeCoachLLM struct {
-	ChatFn  func(context.Context, ChatRequest) (ChatResponse, error)
-	Models  []ModelInfo
-	Default string
+	ChatFn       func(context.Context, ChatRequest) (ChatResponse, error)
+	ListModelsFn func(context.Context) ([]ModelInfo, error)
+	Models       []ModelInfo
+	Default      string
 }
 
 // NewFakeCoachLLM returns a FakeCoachLLM whose Chat always fails with
@@ -25,6 +26,9 @@ func (f *FakeCoachLLM) Chat(ctx context.Context, req ChatRequest) (ChatResponse,
 }
 
 func (f *FakeCoachLLM) ListModels(ctx context.Context) ([]ModelInfo, error) {
+	if f != nil && f.ListModelsFn != nil {
+		return f.ListModelsFn(ctx)
+	}
 	if f != nil && len(f.Models) > 0 {
 		return append([]ModelInfo(nil), f.Models...), nil
 	}

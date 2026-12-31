@@ -14,15 +14,17 @@ import (
 // MoveCoach generates grounded commentary for a completed human ply.
 func (s *ChessCoachSession) MoveCoach(ctx context.Context, generation int64, ply int64) (CoachCard, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if generation != s.generation {
+		s.mu.Unlock()
 		return CoachCard{}, ErrStaleGeneration
 	}
 	if ply <= 0 || int(ply) > len(s.history) {
+		s.mu.Unlock()
 		return CoachCard{}, fmt.Errorf("coachsession: invalid ply %d", ply)
 	}
 	detail, grade, ok := metricDetailAtPly(s.metrics, ply)
 	if !ok {
+		s.mu.Unlock()
 		return CoachCard{}, fmt.Errorf("coachsession: no grade for ply %d", ply)
 	}
 	uci, _ := playedMoveFromHistory(s.history, ply)
@@ -31,13 +33,17 @@ func (s *ChessCoachSession) MoveCoach(ctx context.Context, generation int64, ply
 	if startFEN == "" {
 		startFEN = coachstore.StandardStartFEN
 	}
+	gameID := s.loaded.Game.ID
+	branchID := s.loaded.Game.ActiveBranchID
 	before, after, err := positionBeforeAfter(startFEN, s.history, ply)
 	if err != nil {
+		s.mu.Unlock()
 		return CoachCard{}, err
 	}
+	analysis := s.analysis
 	bestSAN := ""
 	if gradeAllowsBestMove(grade.Code) {
-		bestSAN = bestSANForCoach(ctx, s.analysis, before)
+		bestSAN = bestSANForCoach(ctx, analysis, before)
 	}
 	facts := MoveCoachFacts{
 		FENBefore:    before.FEN(),
@@ -51,12 +57,30 @@ func (s *ChessCoachSession) MoveCoach(ctx context.Context, generation int64, ply
 		WasCapture:   moveWasCapture(before, uci),
 		WasCheck:     after.IsCheck(),
 	}
-
-	content, fallback, reason := s.generateCoachText(ctx, facts)
 	fenAfter := after.FEN()
+	coachModel := s.model
+	if coachModel == "" {
+		coachModel = s.llm.DefaultModel()
+	}
+	s.mu.Unlock()
+
+	content, fallback, reason := s.generateCoachText(ctx, facts, coachModel)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if generation != s.generation {
+		return CoachCard{}, ErrStaleGeneration
+	}
+	if ply <= 0 || int(ply) > len(s.history) {
+		return CoachCard{}, fmt.Errorf("coachsession: invalid ply %d", ply)
+	}
+	detail, grade, ok = metricDetailAtPly(s.metrics, ply)
+	if !ok {
+		return CoachCard{}, fmt.Errorf("coachsession: no grade for ply %d", ply)
+	}
 	msg := &coachstore.ChatMessage{
-		GameID:         s.loaded.Game.ID,
-		BranchID:       s.loaded.Game.ActiveBranchID,
+		GameID:         gameID,
+		BranchID:       branchID,
 		PlyIndex:       ply,
 		FEN:            fenAfter,
 		Role:           "coach",
@@ -86,35 +110,46 @@ func (s *ChessCoachSession) MoveCoach(ctx context.Context, generation int64, ply
 	return card, nil
 }
 
-func (s *ChessCoachSession) generateCoachText(ctx context.Context, facts MoveCoachFacts) (content string, fallback bool, reason string) {
-	model := s.model
+func (s *ChessCoachSession) generateCoachText(ctx context.Context, facts MoveCoachFacts, model string) (content string, fallback bool, reason string) {
 	if model == "" {
 		model = s.llm.DefaultModel()
 	}
 	prompt := buildMoveCoachPrompt(facts)
-	try := func() (string, error) {
+	tryOnce := func() (text string, emptyAfterStrip bool, evalCount, promptEval int, err error) {
 		resp, err := s.llm.Chat(ctx, coachllm.ChatRequest{
 			Model:    model,
 			System:   moveCoachSystem,
 			Messages: []coachllm.ChatMessage{{Role: "user", Content: prompt}},
 		})
 		if err != nil {
-			return "", err
+			return "", false, 0, 0, err
 		}
 		stripped := coachllm.StripThinking(resp.Content)
 		if stripped == "" {
-			coachllm.LogFallbackUsage(s.logger, coachModeMove, model, "empty_after_strip", resp.EvalCount, resp.PromptEvalCount)
-			return "", fmt.Errorf("empty after strip")
+			return "", true, resp.EvalCount, resp.PromptEvalCount, nil
 		}
 		if err := VerifyMoveCoach(facts, stripped); err != nil {
-			return "", err
+			return "", false, resp.EvalCount, resp.PromptEvalCount, err
 		}
-		return stripped, nil
+		return stripped, false, resp.EvalCount, resp.PromptEvalCount, nil
 	}
-	if text, err := try(); err == nil {
+
+	text, empty, evalCount, promptEval, err := tryOnce()
+	if empty {
+		coachllm.LogFallbackUsage(s.logger, coachModeMove, model, "empty_after_strip", evalCount, promptEval)
+		coachllm.LogFallback(s.logger, coachModeMove, model, "empty_after_strip")
+		return renderMoveCoachTemplate(facts), true, "empty_after_strip"
+	}
+	if err == nil {
 		return text, false, ""
 	}
-	if text, err := try(); err == nil {
+	text, empty, evalCount, promptEval, err = tryOnce()
+	if empty {
+		coachllm.LogFallbackUsage(s.logger, coachModeMove, model, "empty_after_strip", evalCount, promptEval)
+		coachllm.LogFallback(s.logger, coachModeMove, model, "empty_after_strip")
+		return renderMoveCoachTemplate(facts), true, "empty_after_strip"
+	}
+	if err == nil {
 		return text, false, ""
 	}
 	tpl := renderMoveCoachTemplate(facts)

@@ -44,4 +44,17 @@ func TestVerifyMoveCoachAllowsBestOnBlunder(t *testing.T) {
 	}
 }
 
+func TestVerifyMoveCoachRejectsVacantSquare(t *testing.T) {
+	facts := MoveCoachFacts{
+		FENBefore: coachStandardFEN,
+		FENAfter:  "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+		PlayedSAN: "e4",
+		PlayedUCI: "e2e4",
+		GradeCode: "good",
+	}
+	if err := VerifyMoveCoach(facts, "Consider the empty h6 square."); err == nil {
+		t.Fatal("expected rejection for vacant square")
+	}
+}
+
 const coachStandardFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"

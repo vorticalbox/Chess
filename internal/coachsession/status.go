@@ -33,15 +33,7 @@ func (s *ChessCoachSession) statusSnapshot(ctx context.Context) (Status, error) 
 	}
 
 	cards := s.mergeCoachCards()
-	models, _ := s.llm.ListModels(ctx)
-	modelNames := make([]string, 0, len(models))
-	for _, m := range models {
-		if m.Name != "" {
-			modelNames = append(modelNames, m.Name)
-		} else if m.ID != "" {
-			modelNames = append(modelNames, m.ID)
-		}
-	}
+	modelNames := append([]string(nil), s.modelNames...)
 	defaultModel := s.llm.DefaultModel()
 	activeModel := s.model
 	if activeModel == "" {
@@ -110,6 +102,7 @@ func (s *ChessCoachSession) Status(ctx context.Context) (Status, error) {
 	if s.loaded == nil {
 		return Status{}, ErrNoActiveGame
 	}
+	s.ensureModelNamesUnlocked(ctx)
 	return s.statusSnapshot(ctx)
 }
 
@@ -261,23 +254,18 @@ func (s *ChessCoachSession) canOfferDraw() bool {
 // Profile returns the learner profile summary and optional runtime fields.
 func (s *ChessCoachSession) Profile(ctx context.Context) (ProfileResponse, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	profile, counts, err := s.store.LearnerProfileWithCounts(ctx)
 	if err != nil {
+		s.mu.Unlock()
 		return ProfileResponse{}, err
 	}
-	models, _ := s.llm.ListModels(ctx)
-	modelNames := make([]string, 0, len(models))
-	for _, m := range models {
-		if m.Name != "" {
-			modelNames = append(modelNames, m.Name)
-		}
-	}
+	s.ensureModelNamesUnlocked(ctx)
+	modelNames := append([]string(nil), s.modelNames...)
 	activeModel := s.model
 	if activeModel == "" {
 		activeModel = s.llm.DefaultModel()
 	}
-	return ProfileResponse{
+	resp := ProfileResponse{
 		LearnerProfile: *profile,
 		ProfileCounts:  counts,
 		StockfishPath:  s.runtime.StockfishPath,
@@ -286,5 +274,7 @@ func (s *ChessCoachSession) Profile(ctx context.Context) (ProfileResponse, error
 		LLMAPI:         s.runtime.LLMAPI,
 		Model:          activeModel,
 		Models:         modelNames,
-	}, nil
+	}
+	s.mu.Unlock()
+	return resp, nil
 }

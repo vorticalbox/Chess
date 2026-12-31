@@ -43,6 +43,8 @@ type ChessCoachSession struct {
 
 	humanMoveCount int
 	runtime        RuntimeInfo
+
+	modelNames []string
 }
 
 // NewChessCoachSession resumes the latest active game or creates a default
@@ -306,4 +308,34 @@ func isHumanTurn(pos *chess.Position, human chess.Color) bool {
 
 func isEngineTurn(pos *chess.Position, human chess.Color) bool {
 	return pos != nil && pos.Turn() != human
+}
+
+func coachLLMModelNames(models []coachllm.ModelInfo) []string {
+	names := make([]string, 0, len(models))
+	for _, m := range models {
+		if m.Name != "" {
+			names = append(names, m.Name)
+		} else if m.ID != "" {
+			names = append(names, m.ID)
+		}
+	}
+	return names
+}
+
+// refreshModelNames reloads the cached provider model list without holding s.mu.
+func (s *ChessCoachSession) refreshModelNames(ctx context.Context) {
+	models, _ := s.llm.ListModels(ctx)
+	names := coachLLMModelNames(models)
+	s.mu.Lock()
+	s.modelNames = names
+	s.mu.Unlock()
+}
+
+func (s *ChessCoachSession) ensureModelNamesUnlocked(ctx context.Context) {
+	if len(s.modelNames) > 0 {
+		return
+	}
+	s.mu.Unlock()
+	s.refreshModelNames(ctx)
+	s.mu.Lock()
 }

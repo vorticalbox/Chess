@@ -154,10 +154,7 @@ type ProfileResponse struct {
 }
 
 func materialJSON(m engine.Material, humanIsWhite bool) MaterialSnapshot {
-	delta := m.WhiteDelta
-	if !humanIsWhite {
-		delta = m.BlackDelta
-	}
+	_ = humanIsWhite // captured strips are always White/Black lists; delta is White POV.
 	return MaterialSnapshot{
 		WhiteCaptured: append([]string(nil), m.WhiteCaptured...),
 		BlackCaptured: append([]string(nil), m.BlackCaptured...),
@@ -165,6 +162,6 @@ func materialJSON(m engine.Material, humanIsWhite bool) MaterialSnapshot {
 		BlackMaterial: m.BlackMaterial,
 		WhiteDelta:    m.WhiteDelta,
 		BlackDelta:    m.BlackDelta,
-		MaterialDelta: delta,
+		MaterialDelta: m.WhiteDelta,
 	}
 }

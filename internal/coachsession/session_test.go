@@ -2,8 +2,11 @@ package coachsession
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/corentings/chess/v3"
 
@@ -167,27 +170,6 @@ func TestMoveCoachFallbackWithoutLLM(t *testing.T) {
 	}
 }
 
-func TestMoveCoachEmptyAfterStripThinking(t *testing.T) {
-	store := openTestCoachStore(t)
-	llm := coachllm.NewFakeCoachLLM()
-	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
-		return coachllm.ChatResponse{Content: "<think>hmm</think>"}, nil
-	}
-	s := newTestSession(t, store, llm)
-	gen := s.Generation()
-	res, err := s.PlayMove(context.Background(), gen, "e2e4")
-	if err != nil {
-		t.Fatalf("move: %v", err)
-	}
-	card, err := s.MoveCoach(context.Background(), res.Status.Generation, 1)
-	if err != nil {
-		t.Fatalf("coach: %v", err)
-	}
-	if !card.Fallback {
-		t.Fatalf("expected fallback after empty strip: %+v", card)
-	}
-}
-
 func TestNewGameBlackEngineOpens(t *testing.T) {
 	store := openTestCoachStore(t)
 	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
@@ -288,3 +270,247 @@ func (r *recordingOpponent) PlayMove(ctx context.Context, pos *chess.Position, c
 }
 
 func (r *recordingOpponent) Close() error { return r.inner.Close() }
+
+type scriptedOpponent struct {
+	inner  engine.OpponentEngine
+	script []string
+	step   int
+}
+
+func newScriptedOpponent(inner engine.OpponentEngine, script ...string) *scriptedOpponent {
+	return &scriptedOpponent{inner: inner, script: script}
+}
+
+func (o *scriptedOpponent) Configure(ctx context.Context, cfg engine.OpponentConfig) error {
+	return o.inner.Configure(ctx, cfg)
+}
+
+func (o *scriptedOpponent) PlayMove(ctx context.Context, pos *chess.Position, cfg *engine.OpponentConfig) (engine.OpponentMoveResult, error) {
+	if o.step < len(o.script) {
+		uci := o.script[o.step]
+		o.step++
+		move, err := chess.UCI().Decode(pos, uci)
+		if err != nil || !pos.IsLegal(move) {
+			return engine.OpponentMoveResult{}, err
+		}
+		return engine.OpponentMoveResult{Move: &move}, nil
+	}
+	return o.inner.PlayMove(ctx, pos, cfg)
+}
+
+func (o *scriptedOpponent) Close() error { return o.inner.Close() }
+
+func TestFoolsMateCompletesAndBlocksMoves(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "e7e5", "d8h4")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	gen := s.Generation()
+	for _, uci := range []string{"f2f3", "g2g4"} {
+		res, err := s.PlayMove(context.Background(), gen, uci)
+		if err != nil {
+			t.Fatalf("play %s: %v", uci, err)
+		}
+		gen = res.Status.Generation
+	}
+	st, err := s.Status(context.Background())
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if st.Status != coachstore.GameStatusCompleted {
+		t.Fatalf("status = %q, want completed", st.Status)
+	}
+	if st.Termination == nil || *st.Termination != "checkmate" {
+		t.Fatalf("termination = %v, want checkmate", st.Termination)
+	}
+	if st.Result == nil || *st.Result != "0-1" {
+		t.Fatalf("result = %v, want 0-1", st.Result)
+	}
+	_, err = s.PlayMove(context.Background(), gen, "e2e4")
+	if !errors.Is(err, ErrGameCompleted) {
+		t.Fatalf("expected ErrGameCompleted, got %v", err)
+	}
+}
+
+func TestResignSetsCorrectResult(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	st, err := s.Resign(context.Background(), gen)
+	if err != nil {
+		t.Fatalf("resign: %v", err)
+	}
+	if st.Status != coachstore.GameStatusCompleted {
+		t.Fatal("expected completed")
+	}
+	if st.Result == nil || *st.Result != "0-1" {
+		t.Fatalf("result = %v, want 0-1 for white resign", st.Result)
+	}
+}
+
+func TestDrawDeclinedBeforeTwentyPlies(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	res, err := s.Draw(context.Background(), gen)
+	if err != nil {
+		t.Fatalf("draw: %v", err)
+	}
+	if res.Accepted {
+		t.Fatal("expected draw declined before 20 plies")
+	}
+}
+
+func TestStaleGenerationRejected(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	_, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	_, err = s.PlayMove(context.Background(), gen, "g1f3")
+	if !errors.Is(err, ErrStaleGeneration) {
+		t.Fatalf("expected stale generation, got %v", err)
+	}
+}
+
+func TestProfileReturnsLearnerSummary(t *testing.T) {
+	store := openTestCoachStore(t)
+	ctx := context.Background()
+	now := coachstore.NowTimestamp()
+	if err := store.CreateGame(ctx, &coachstore.Game{
+		ID: "prof-done", CreatedAt: now, UpdatedAt: now,
+		HumanColor: "white", LevelKey: "beginner", Status: coachstore.GameStatusCompleted,
+	}, ""); err != nil {
+		t.Fatalf("create completed: %v", err)
+	}
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	ply := res.Grade.Ply
+	if err := store.RecordCoachingMetric(ctx, &coachstore.CoachingMetric{
+		GameID: res.Status.Game.ID, Kind: coachstore.MetricKindMoveGrade, Ply: &ply,
+	}); err != nil {
+		t.Fatalf("metric: %v", err)
+	}
+	profile, err := s.Profile(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if profile.EstimatedElo == 0 {
+		t.Fatal("expected estimated_elo on profile")
+	}
+	if profile.CompletedGames < 1 || profile.ActiveGames < 1 || profile.MoveGradeMetrics < 1 {
+		t.Fatalf("counts: completed=%d active=%d move_grade=%d", profile.CompletedGames, profile.ActiveGames, profile.MoveGradeMetrics)
+	}
+}
+
+func TestStatusReturnsDuringSlowMoveCoach(t *testing.T) {
+	store := openTestCoachStore(t)
+	block := make(chan struct{})
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		<-block
+		return coachllm.ChatResponse{Content: "Nice tempo on e4."}, nil
+	}
+	s := newTestSession(t, store, llm)
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	coachPly := res.Grade.Ply
+	coachGen := res.Status.Generation
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.MoveCoach(context.Background(), coachGen, coachPly)
+		done <- err
+	}()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case <-deadline:
+			close(block)
+			t.Fatal("Status blocked while MoveCoach waited on Chat")
+		default:
+		}
+		stErr := make(chan error, 1)
+		go func() {
+			_, err := s.Status(context.Background())
+			stErr <- err
+		}()
+		select {
+		case err := <-stErr:
+			if err != nil {
+				close(block)
+				t.Fatalf("status: %v", err)
+			}
+			close(block)
+			if err := <-done; err != nil {
+				t.Fatalf("coach: %v", err)
+			}
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+func TestMoveCoachEmptyAfterStripUsesTemplateReason(t *testing.T) {
+	store := openTestCoachStore(t)
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		return coachllm.ChatResponse{Content: "<think>hmm</think>"}, nil
+	}
+	s := newTestSession(t, store, llm)
+	gen := s.Generation()
+	res, err := s.PlayMove(context.Background(), gen, "e2e4")
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	card, err := s.MoveCoach(context.Background(), res.Status.Generation, 1)
+	if err != nil {
+		t.Fatalf("coach: %v", err)
+	}
+	if !card.Fallback || card.FallbackReason != "empty_after_strip" {
+		t.Fatalf("expected empty_after_strip fallback: %+v", card)
+	}
+	if card.Content == "" {
+		t.Fatal("expected deterministic template content")
+	}
+}
+
+func TestListModelsNotHeldUnderPlayMutex(t *testing.T) {
+	store := openTestCoachStore(t)
+	block := make(chan struct{})
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ListModelsFn = func(ctx context.Context) ([]coachllm.ModelInfo, error) {
+		<-block
+		return []coachllm.ModelInfo{{Name: "fake-model", ID: "fake-model"}}, nil
+	}
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), engine.NewFakeOpponentEngine(), store, llm)
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if _, err := s.Status(context.Background()); err != nil {
+			t.Errorf("status: %v", err)
+		}
+	}()
+	time.Sleep(30 * time.Millisecond)
+	gen := s.Generation()
+	if _, err := s.PlayMove(context.Background(), gen, "e2e4"); err != nil {
+		close(block)
+		t.Fatalf("play blocked on list models: %v", err)
+	}
+	close(block)
+	wg.Wait()
+}
