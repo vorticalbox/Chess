@@ -16,8 +16,9 @@ var _ OpponentEngine = (*FakeOpponentEngine)(nil)
 // positions, and never spawns a subprocess.
 type FakeOpponentEngine struct {
 	mu      sync.Mutex
-	closed  bool
-	lastCfg OpponentConfig
+	closed     bool
+	configured bool
+	lastCfg    OpponentConfig
 }
 
 // NewFakeOpponentEngine returns an open fake opponent engine.
@@ -33,6 +34,7 @@ func (e *FakeOpponentEngine) Configure(ctx context.Context, cfg OpponentConfig) 
 		return err
 	}
 	e.lastCfg = cfg
+	e.configured = true
 	return nil
 }
 
@@ -46,6 +48,13 @@ func (e *FakeOpponentEngine) PlayMove(ctx context.Context, pos *chess.Position, 
 	}
 	// A nil cfg uses the last Configure result. Strength settings do not
 	// change the fake's deterministic first-legal-move reply.
+	if cfg == nil && !e.configured {
+		return OpponentMoveResult{}, errors.New("opponent engine is not configured")
+	}
+	if cfg != nil {
+		e.lastCfg = *cfg
+		e.configured = true
+	}
 
 	clone, err := fakeClonePosition(pos)
 	if err != nil {
