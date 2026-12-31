@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/rand"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -465,19 +464,6 @@ func pushOpponentSearch(fake *uci.FakeAdapter, multiPV int) {
 	}
 	fake.Push(lines[:multiPV]...)
 	fake.Push("bestmove e2e4 ponder e7e5")
-}
-
-func requireStockfish(t *testing.T) string {
-	t.Helper()
-	path, err := FindStockfish("")
-	if err == nil {
-		return path
-	}
-	if os.Getenv("CI") != "" || os.Getenv("GITHUB_ACTIONS") != "" {
-		t.Fatalf("Stockfish required in CI: %v", err)
-	}
-	t.Skipf("Stockfish not found: %v", err)
-	return ""
 }
 
 func assertLegalOpponentMove(t *testing.T, pos *chess.Position, got OpponentMoveResult) {
