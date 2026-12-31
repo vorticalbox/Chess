@@ -20,10 +20,15 @@ jobs:
       - name: Install Stockfish
         run: sudo apt-get update && sudo apt-get install -y stockfish
 
+      - name: Assert Stockfish binary
+        run: test -x /usr/games/stockfish
+
       - name: Vet
         run: go vet ./...
 
       - name: Test
+        env:
+          STOCKFISH: /usr/games/stockfish
         run: go test -race ./...
 
   frontend:

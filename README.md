@@ -15,13 +15,13 @@ A local, single-user interactive chess teacher and adaptive coaching web applica
 - **Optional LLM provider**: local **Ollama**, **OpenAI** (or OpenAI-compatible server like LM Studio / oMLX / OpenRouter), or **Anthropic**
 - **Optional Laravel CLI**: `curl -fsSL https://laravel.com/install.sh | sh` (commands below also work with `go run .`)
 
-On Ubuntu/Debian, `apt` often installs the binary at `/usr/games/stockfish`, which may not be on `PATH`. If `which stockfish` is empty, set:
+On Debian/Ubuntu, `apt` often installs the binary at `/usr/games/stockfish`, which may not be on `PATH`. If `stockfish` is not on `PATH`, set:
 
 ```bash
 STOCKFISH=/usr/games/stockfish
 ```
 
-Phase 0 Go tests stay engine-free. Stockfish is still expected for local setup so later phases can start the UCI engine.
+Phase 1 integration tests run when `FindStockfish` resolves a binary (`explicit` path, `STOCKFISH`, project-root `engines/`, or `PATH`). Locally they skip only when `FindStockfish` cannot resolve a binary. CI must run them.
 
 ## Local setup
 
@@ -77,7 +77,7 @@ go run . serve
 
 ## Verification
 
-Phase 0 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+Phase 1 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
 
 ```bash
 go vet ./...
@@ -87,7 +87,9 @@ npm test
 npm run build
 ```
 
-Install frontend dependencies with `npm ci` before the npm scripts. Go tests use isolated in-memory SQLite and do not require a running LLM or Stockfish.
+Install frontend dependencies with `npm ci` before the npm scripts. Go tests use isolated in-memory SQLite and do not require a running LLM.
+
+Real Stockfish integration tests skip locally only when `FindStockfish` cannot resolve a binary. CI must run them. On Debian/Ubuntu, if `stockfish` is not on `PATH`, set `STOCKFISH=/usr/games/stockfish` before `go test -race ./...`.
 
 ## OpenSpec Implementation Roadmap
 
