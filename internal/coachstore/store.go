@@ -34,9 +34,11 @@ type CoachStore interface {
 
 	AppendChatMessage(ctx context.Context, msg *ChatMessage) error
 	ListChatMessages(ctx context.Context, gameID string) ([]ChatMessage, error)
+	DeleteChatMessagesAfterPly(ctx context.Context, gameID string, ply int64) error
 
 	RecordCoachingMetric(ctx context.Context, metric *CoachingMetric) error
 	ListCoachingMetrics(ctx context.Context, gameID string, kind *string) ([]CoachingMetric, error)
+	DeleteCoachingMetricsAfterPly(ctx context.Context, gameID string, ply int64) error
 	RecentCoachingMetrics(ctx context.Context, limit int) ([]CoachingMetric, error)
 	CoachingMetricsForRecentGames(ctx context.Context, gameLimit int) ([]CoachingMetric, error)
 
