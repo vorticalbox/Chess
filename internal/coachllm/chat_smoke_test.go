@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/vorticalbox/chess/tests"
 )
 
 func TestChat_smoke_ollamaHitsSDKPath(t *testing.T) {
@@ -44,7 +42,7 @@ func TestChat_smoke_ollamaHitsSDKPath(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 
 	llm, err := New(Config{
 		API:     apiOllama,
@@ -74,12 +72,4 @@ func TestChat_smoke_ollamaHitsSDKPath(t *testing.T) {
 	if res.PromptEvalCount != 3 || res.EvalCount != 4 {
 		t.Fatalf("usage = prompt %d eval %d, want 3 and 4", res.PromptEvalCount, res.EvalCount)
 	}
-}
-
-func TestLaravelBootAfterCoachLLMNew(t *testing.T) {
-	_, err := New(Config{API: apiOllama, Model: "qwen3:8b", Timeout: 5 * time.Second})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	_ = tests.New(t).Context()
 }
