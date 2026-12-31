@@ -20,10 +20,13 @@ Do not use this skill to start a later phase while an earlier phase is incomplet
 ## Parent rules
 
 1. Use `CreateAgent` for every sub-agent step. Prefer `subagent_type: explore` for read-only plan/review/dispute work. Use a general agent for implementation and fixes.
-2. Give every sub-agent a complete brief: repo path, active phase, files it must read, what it may change, what it must not change, and the exact report format.
-3. Shared checkout: agents that edit in parallel MUST use a git worktree (`git worktree add`). Read-only agents may share the checkout.
-4. Never let a sub-agent start the next OpenSpec phase, commit secrets, or mutate the real SQLite database.
-5. Integrate work yourself. Do not trust a sub-agent report without checking the diff and the relevant tests.
+2. Assign models as follows:
+   - Pass `model: "composer-2.5"` for implementation slices (stage 4) and code-fix agents (stage 7), including later fixes after a failed review or test run.
+   - Omit `model` so the sub-agent inherits the parent model for planning, plan review, plan fixes, implementation review, and dispute.
+3. Give every sub-agent a complete brief: repo path, active phase, files it must read, what it may change, what it must not change, and the exact report format.
+4. Shared checkout: agents that edit in parallel MUST use a git worktree (`git worktree add`). Read-only agents may share the checkout.
+5. Never let a sub-agent start the next OpenSpec phase, commit secrets, or mutate the real SQLite database.
+6. Integrate work yourself. Do not trust a sub-agent report without checking the diff and the relevant tests.
 
 ## Workflow
 
@@ -31,7 +34,7 @@ Run these stages in order. Do not start implementation until the plan review fin
 
 ### 1. Plan
 
-Launch one plan sub-agent.
+Launch one plan sub-agent. Omit `model` so it inherits the parent model.
 
 It must read:
 
@@ -44,19 +47,19 @@ It returns a written implementation plan: task order, file map, parallel slices 
 
 ### 2. Review the plan against OpenSpec
 
-Launch one review sub-agent with the plan and the same spec files.
+Launch one review sub-agent with the plan and the same spec files. Omit `model` so it inherits the parent model.
 
 It reports only gaps, contradictions, missing tasks, architecture-rule violations, and untestable requirements. Each finding needs: severity (`blocker` / `major` / `minor`), spec citation, and the required correction.
 
 ### 3. Fix plan issues
 
-Launch one fix sub-agent to correct the plan. If the finding is a spec bug rather than a plan bug, the parent decides: fix the spec only when the user asked for spec work; otherwise keep the spec and change the plan.
+Launch one fix sub-agent to correct the plan. Omit `model` so it inherits the parent model. If the finding is a spec bug rather than a plan bug, the parent decides: fix the spec only when the user asked for spec work; otherwise keep the spec and change the plan.
 
 Re-run stage 2 if any `blocker` or `major` finding was fixed. Continue only when no `blocker` remains.
 
 ### 4. Implement in parallel
 
-Split the approved plan into as many independent slices as the work allows. Launch one implementation sub-agent per slice, in parallel.
+Split the approved plan into as many independent slices as the work allows. Launch one implementation sub-agent per slice, in parallel, each with `model: "composer-2.5"`.
 
 Each implementation agent:
 
@@ -79,19 +82,19 @@ If a slice is blocked on another slice, run those slices in dependency order ins
 
 ### 5. Review the implementation
 
-Launch one review sub-agent against the merged diff and the phase spec.
+Launch one review sub-agent against the merged diff and the phase spec. Omit `model` so it inherits the parent model.
 
 It reports findings with severity, file/line, spec citation, and why the code fails the spec or tests. Ignore nits that do not affect correctness, architecture rules, or the phase checklist.
 
 ### 6. Dispute each major finding
 
-For every `blocker` or `major` finding, launch one dispute sub-agent. Run these in parallel.
+For every `blocker` or `major` finding, launch one dispute sub-agent. Run these in parallel. Omit `model` so each dispute agent inherits the parent model.
 
 Each dispute agent tries to disprove that one finding using the spec, the diff, and tests. It returns `upheld` or `dismissed` with evidence. The parent keeps only upheld findings. Dismissed findings are dropped.
 
 ### 7. Fix upheld findings
 
-Launch one or more fix sub-agents for the upheld findings. Independent fixes may run in parallel in worktrees. The parent merges, re-runs verification, and repeats stages 5–7 if new `blocker` or `major` findings appear.
+Launch one or more fix sub-agents for the upheld findings, each with `model: "composer-2.5"`. Independent fixes may run in parallel in worktrees. The parent merges, re-runs verification, and repeats stages 5–7 if new `blocker` or `major` findings appear.
 
 Stop the loop after two full review/dispute/fix cycles if the same finding keeps returning. Report the remaining issue instead of looping forever.
 
@@ -122,6 +125,8 @@ RISKS: none | list
 
 - Implementing before the plan review is clean
 - Letting parallel agents edit the same files on one checkout
+- Running implementation or code-fix agents on the parent model instead of `composer-2.5`
+- Passing `composer-2.5` to plan, review, dispute, or plan-fix agents
 - Treating a dismissed finding as still open
 - Opening the PR before the verification suite
 - Starting the next OpenSpec phase in the same run
