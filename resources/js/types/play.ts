@@ -1,0 +1,212 @@
+/** Server-provided centipawn or mate score (White POV). */
+export type PackedScore = {
+    cp?: number | null;
+    mate?: number | null;
+};
+
+export type BoardEval = {
+    score: PackedScore;
+    terminal: boolean;
+    outcome?: string;
+    method?: string;
+};
+
+export type MaterialSnapshot = {
+    white_captured: string[];
+    black_captured: string[];
+    white_material: number;
+    black_material: number;
+    white_delta: number;
+    black_delta: number;
+    /** Net material advantage from White's perspective (server-derived). */
+    material_delta: number;
+};
+
+export type LegalMoveOption = {
+    to: string;
+    uci: string;
+    promotion?: string;
+};
+
+/** Keyed by origin square (e.g. `e2`). */
+export type LegalMovesMap = Record<string, LegalMoveOption[]>;
+
+export type HumanColor = 'white' | 'black';
+
+export type GameStatus = 'active' | 'completed';
+
+export type HistoryFrame = {
+    fen: string;
+    san?: string;
+    uci?: string;
+    ply: number;
+    material: MaterialSnapshot;
+};
+
+export type GameSummary = {
+    id: string;
+    created_at: string;
+    updated_at: string;
+    human_color: HumanColor;
+    level_key: string;
+    target_elo?: number | null;
+    status: GameStatus;
+    result?: string | null;
+    termination?: string | null;
+    active_branch_id: string;
+    pgn_snapshot?: string;
+};
+
+export type GameBranch = {
+    game_id: string;
+    id: string;
+    parent_branch_id?: string | null;
+    fork_ply: number;
+    label: string;
+    start_fen: string;
+    root_moves_uci_json: string;
+    history_json: string;
+};
+
+export type PlanBranch = {
+    id: string;
+    game_id: string;
+    branch_id: string;
+    ply_index: number;
+    start_fen: string;
+    moves_uci_json: string;
+    moves_san_json: string;
+    note: string;
+    holds: number;
+    break_ply?: number | null;
+    result_json: string;
+    created_at: string;
+};
+
+export type ChatMessage = {
+    id: number;
+    game_id: string;
+    branch_id: string;
+    ply_index: number;
+    fen: string;
+    role: string;
+    content: string;
+    ui_actions_json: string;
+    fallback: boolean;
+    fallback_reason: string;
+    created_at: string;
+};
+
+export type CoachCardKind = 'move_grade' | 'coach' | 'divider';
+
+export type CoachCard = {
+    id: string;
+    kind: CoachCardKind;
+    ply_index: number;
+    /** Move grade summary (when kind is move_grade). */
+    grade_code?: string;
+    loss_cp?: number;
+    played_san?: string;
+    played_uci?: string;
+    /** Coach commentary (when kind is coach). */
+    content?: string;
+    fallback?: boolean;
+    fallback_reason?: string;
+    created_at?: string;
+};
+
+export type LevelOption = {
+    key: string;
+    label: string;
+    target_elo: number;
+};
+
+export type PreviewState = {
+    fen: string;
+    last_move?: { from: string; to: string } | null;
+    check_square?: string | null;
+    label?: string;
+};
+
+export type PlayStatus = {
+    fen: string;
+    generation: number;
+    legal_moves: LegalMovesMap;
+    history: HistoryFrame[];
+    board_eval: BoardEval;
+    material: MaterialSnapshot;
+    human_color: HumanColor;
+    status: GameStatus;
+    result?: string | null;
+    termination?: string | null;
+    game: GameSummary;
+    branches: GameBranch[];
+    plans: PlanBranch[];
+    chat: ChatMessage[];
+    coaching_cards: CoachCard[];
+    undo_enabled: boolean;
+    can_offer_draw: boolean;
+    last_move?: { from: string; to: string } | null;
+    check_square?: string | null;
+    llm_api: string;
+    default_model: string;
+    model: string;
+    models: string[];
+    levels: LevelOption[];
+    stockfish_path: string;
+    stockfish_found: boolean;
+    coach_db_path: string;
+};
+
+export type MoveGradeResult = {
+    code: string;
+    label: string;
+    loss_cp: number;
+};
+
+export type MoveResponse = PlayStatus & {
+    grade?: MoveGradeResult;
+};
+
+export type ProfileCounts = {
+    completed_games: number;
+    active_games: number;
+    move_grade: number;
+    plan_check: number;
+    game_summary: number;
+};
+
+export type LearnerProfile = {
+    id: number;
+    estimated_elo: number;
+    rating_rd: number;
+    adaptive_enabled: boolean;
+    target_level_json?: string | null;
+    onboarding_completed: boolean;
+    focus_summary_json?: string | null;
+    updated_at: string;
+};
+
+export type ProfileResponse = LearnerProfile &
+    ProfileCounts & {
+        stockfish_path?: string;
+        stockfish_found?: boolean;
+        coach_db_path?: string;
+        llm_api?: string;
+        model?: string;
+    };
+
+export type SavedGameListItem = {
+    id: string;
+    created_at: string;
+    updated_at: string;
+    human_color: HumanColor;
+    level_key: string;
+    status: GameStatus;
+    result?: string | null;
+    move_count: number;
+};
+
+export type GamesListResponse = {
+    games: SavedGameListItem[];
+};
