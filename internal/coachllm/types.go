@@ -3,6 +3,8 @@ package coachllm
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"sync"
 )
 
 // CoachLLM is the provider-agnostic coaching transport. Chat and ListModels
@@ -73,8 +75,16 @@ type FallbackResult struct {
 	FallbackReason string `json:"fallback_reason"`
 }
 
-// Client is the CoachLLM implementation. Chat, ListModels, and DefaultModel
-// are added in later Phase 2 slices.
+// Client is the CoachLLM implementation. Chat uses the Laravel Go AI SDK
+// through the production DefaultTransport installed by New. ListModels uses
+// ProductionHTTPClient unless WithHTTPClient overrides that client.
 type Client struct {
 	cfg Config
+
+	// httpClient overrides ListModels only. Chat never reads this field.
+	httpClient *http.Client
+
+	defaultModelMu     sync.Mutex
+	defaultModelCached bool
+	defaultModel       string
 }

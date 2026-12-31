@@ -108,8 +108,11 @@ func (c *Client) getListModelsBody(ctx context.Context, rawURL string) ([]byte, 
 
 func (c *Client) listModelsHTTPClient() *http.Client {
 	src := ProductionHTTPClient()
+	if c != nil && c.httpClient != nil {
+		src = c.httpClient
+	}
 	clone := *src
-	if c.cfg.Timeout > 0 {
+	if c != nil && c.cfg.Timeout > 0 {
 		clone.Timeout = c.cfg.Timeout
 	}
 	return &clone
