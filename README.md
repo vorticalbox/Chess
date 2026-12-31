@@ -75,9 +75,119 @@ npm run build
 go run . serve
 ```
 
+## LLM provider configuration
+
+Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Play, Plan mode, Socratic Hints, Plan Chat, Lessons, and the coaching UI land in later phases. Those features remain usable offline with no LLM server: callers will use deterministic templates when the provider is missing or fails. Fallback badges in the UI also arrive later; Phase 2 defines the adapter, structured fallback logging, and the `fallback` / `fallback_reason` payload types.
+
+Copy values into `.env` (see `.env.example`). Supported `LLM_API` values are `ollama`, `openai`, and `anthropic`. Any other value is rejected at configuration load.
+
+| Variable | Default | Role |
+| --- | --- | --- |
+| `LLM_API` | `ollama` | Provider: `ollama`, `openai`, or `anthropic` |
+| `LLM_BASE_URL` | per provider (below) | Host origin, with or without a trailing `/v1`. Blank selects the provider default |
+| `LLM_API_KEY` | empty | Unused for local Ollama. Bearer token for OpenAI / OpenAI-compatible. `x-api-key` for Anthropic |
+| `LLM_MODEL` | empty | Default model. Blank uses the first `ListModels()` name; if discovery also fails, the default stays empty |
+| `LLM_TIMEOUT` | `180` | Per-request timeout in seconds |
+| `LLM_MAX_TOKENS` | unset | Optional positive integer that overrides the caller output budget (caller default `512`) |
+| `LLM_REASONING_MODEL` | unset | Set to `1` to force OpenAI reasoning-model wire rules on custom model names |
+| `LLM_REASONING_EFFORT` | unset | Optional `low`, `medium`, or `high` for OpenAI reasoning models |
+| `LLM_ANTHROPIC_THINKING_BUDGET` | unset | Optional positive integer enabling Anthropic extended thinking |
+
+When `LLM_BASE_URL` is blank:
+
+- `ollama` → `http://127.0.0.1:11434`
+- `openai` → `https://api.openai.com`
+- `anthropic` → `https://api.anthropic.com`
+
+OpenAI and Ollama bases may omit or include `/v1`. The adapter always posts Chat Completions to `/v1/chat/completions` and lists models at `/v1/models` without doubling `/v1`. Anthropic Chat uses `/v1/messages` whether the origin already ends in `/v1` or not.
+
+CoachLLM bypasses HTTP proxies for loopback hosts (`127.0.0.1`, `localhost`, `::1`) in process. Setting `NO_PROXY` is optional operator hygiene; it is not required for local Ollama, oMLX, LM Studio, or vLLM.
+
+Thinking stays enabled. The adapter never sends Ollama `think: false`. `<think>` blocks and Anthropic `thinking` content blocks are stripped from `Content` before later verification or display.
+
+Later coaching callers log fallbacks with `LogFallback(logger, mode, model, reason)`. Truncation and empty stripped replies should use `LogFallbackUsage(..., evalCount, promptEvalCount)` so the structured warning includes token counts when they are available.
+
+### Ollama (default)
+
+Unset `LLM_*` variables already target local Ollama. Optional `LLM_MODEL` pins a pulled model; leave it blank to auto-select the first discovered model.
+
+```bash
+LLM_API=ollama
+LLM_BASE_URL=http://127.0.0.1:11434
+LLM_MODEL=qwen3:8b
+LLM_TIMEOUT=180
+```
+
+### OpenAI
+
+A blank `LLM_BASE_URL` defaults to `https://api.openai.com`. The base may omit or include `/v1`.
+
+```bash
+LLM_API=openai
+LLM_BASE_URL=https://api.openai.com
+LLM_API_KEY=sk-your-openai-key
+LLM_MODEL=gpt-4o-mini
+LLM_TIMEOUT=180
+```
+
+### OpenAI reasoning models
+
+Models named `o1*`, `o3*`, `o4*`, or `gpt-5*` automatically send `max_completion_tokens`, omit `temperature`, and forward `LLM_REASONING_EFFORT` when set. Use `LLM_REASONING_MODEL=1` for a custom or proxied reasoning model name. Raise `LLM_MAX_TOKENS` so thinking does not consume the whole output budget.
+
+```bash
+LLM_API=openai
+LLM_BASE_URL=https://api.openai.com
+LLM_API_KEY=sk-your-openai-key
+LLM_MODEL=o3
+# LLM_MODEL=gpt-5-mini
+LLM_REASONING_MODEL=1
+LLM_REASONING_EFFORT=medium
+LLM_MAX_TOKENS=8192
+LLM_TIMEOUT=180
+```
+
+### OpenAI-compatible servers (oMLX, LM Studio, vLLM)
+
+Keep `LLM_API=openai`. Point `LLM_BASE_URL` at the local server, with or without `/v1`. An empty or dummy key is fine when the server does not check authentication. Typical ports: oMLX / LM Studio `1234`, vLLM `8000`.
+
+```bash
+LLM_API=openai
+LLM_BASE_URL=http://127.0.0.1:1234
+# LLM_BASE_URL=http://127.0.0.1:1234/v1
+LLM_API_KEY=dummy
+LLM_MODEL=local-model
+LLM_TIMEOUT=180
+```
+
+### Anthropic
+
+A blank `LLM_BASE_URL` defaults to `https://api.anthropic.com`. Leave `LLM_ANTHROPIC_THINKING_BUDGET` blank for standard mode.
+
+```bash
+LLM_API=anthropic
+LLM_BASE_URL=https://api.anthropic.com
+LLM_API_KEY=sk-ant-your-anthropic-key
+LLM_MODEL=claude-sonnet-4-6
+LLM_TIMEOUT=180
+```
+
+### Anthropic extended thinking
+
+Set a positive `LLM_ANTHROPIC_THINKING_BUDGET` and raise `LLM_MAX_TOKENS` above that budget so the reply is not truncated. The adapter omits `temperature`, enables `thinking` with the configured budget, and keeps `max_tokens` greater than the budget.
+
+```bash
+LLM_API=anthropic
+LLM_BASE_URL=https://api.anthropic.com
+LLM_API_KEY=sk-ant-your-anthropic-key
+LLM_MODEL=claude-sonnet-4-6
+LLM_ANTHROPIC_THINKING_BUDGET=2048
+LLM_MAX_TOKENS=8192
+LLM_TIMEOUT=180
+```
+
 ## Verification
 
-Phase 1 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+Phase 2 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`. Phase 2 `coachllm` tests are included in `go test -race ./...`.
 
 ```bash
 go vet ./...
