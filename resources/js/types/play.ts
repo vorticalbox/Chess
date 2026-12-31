@@ -214,7 +214,7 @@ export type SavedGameListItem = {
     level_key: string;
     status: GameStatus;
     result?: string | null;
-    move_count: number;
+    move_count?: number;
 };
 
 export type GamesListResponse = {
