@@ -63,8 +63,13 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error
 		Instructions(req.System).
 		Provider(target).
 		Model(ai.ModelID(model)).
-		Timeout(timeout).
-		MaxOutputTokens(maxTokens)
+		Timeout(timeout)
+	// OpenAI-compatible buildBody writes max_tokens whenever MaxOutputTokens
+	// is set. Reasoning models must send max_completion_tokens instead, so
+	// the budget is applied through Option below rather than MaxOutputTokens.
+	if !openaiReasoning {
+		pending = pending.MaxOutputTokens(maxTokens)
+	}
 	if len(history) > 0 {
 		pending = pending.Messages(history...)
 	}

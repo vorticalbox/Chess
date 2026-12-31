@@ -7,7 +7,7 @@ import (
 )
 
 // New validates cfg, applies provider URL and timeout defaults, installs the
-// production Chat transport as http.DefaultTransport, and returns a Client.
+// loopback-aware Chat transport as http.DefaultTransport, and returns a Client.
 // ListModels uses ProductionHTTPClient unless WithHTTPClient overrides it.
 func New(cfg Config, opts ...Option) (*Client, error) {
 	if err := cfg.Validate(); err != nil {

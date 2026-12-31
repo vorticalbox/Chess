@@ -13,6 +13,7 @@ var (
 	productionOnce      sync.Once
 	productionTransport http.RoundTripper
 	productionClient    *http.Client
+	chatTransport       *http.Transport
 
 	installDefaultTransportOnce sync.Once
 )
@@ -25,22 +26,23 @@ func ProductionHTTPClient() *http.Client {
 	return productionClient
 }
 
-// InstallProductionDefaultTransport installs the shared production
-// transport as http.DefaultTransport once per process.
+// InstallProductionDefaultTransport installs a loopback-aware
+// *http.Transport as http.DefaultTransport once per process.
 //
 // Laravel Go v0.7.0 builds the AI registry with &http.Client{} and a nil
-// Transport, so Chat uses http.DefaultTransport. coachllm.New must call
-// this so Chat inherits loopback proxy bypass and reasoning-body
-// normalization.
+// Transport, so Chat uses http.DefaultTransport. The installed value must
+// remain *http.Transport because Laravel clones DefaultTransport with a
+// type assertion during boot. coachllm.New must call this so Chat inherits
+// loopback proxy bypass.
 //
-// This is a process-wide side effect: every later nil-Transport client,
-// including http.DefaultClient, uses the wrapped transport. The previous
-// default is cloned as the inner *http.Transport so the wrap is not
-// recursive.
+// OpenAI reasoning body rewrite stays on ProductionHTTPClient. Chat itself
+// omits max_tokens for reasoning models and sends max_completion_tokens
+// through the SDK Option map, so the registry client does not need the
+// RoundTripper wrapper.
 func InstallProductionDefaultTransport() {
 	installDefaultTransportOnce.Do(func() {
 		ensureProductionHTTP()
-		http.DefaultTransport = productionTransport
+		http.DefaultTransport = chatTransport
 	})
 }
 
@@ -48,6 +50,8 @@ func ensureProductionHTTP() {
 	productionOnce.Do(func() {
 		inner := cloneTransport(http.DefaultTransport)
 		inner.Proxy = loopbackAwareProxy
+		chatTransport = inner.Clone()
+		chatTransport.Proxy = loopbackAwareProxy
 		productionTransport = newOpenAIReasoningRoundTripper(inner)
 		productionClient = &http.Client{Transport: productionTransport}
 	})

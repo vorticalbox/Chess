@@ -44,8 +44,6 @@ func TestChat_smoke_ollamaHitsSDKPath(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	// Laravel Go v0.7.0 clones http.DefaultTransport as *http.Transport while
-	// booting. Boot the test app before coachllm.New installs the Chat wrap.
 	ctx := tests.New(t).Context()
 
 	llm, err := New(Config{
@@ -76,4 +74,12 @@ func TestChat_smoke_ollamaHitsSDKPath(t *testing.T) {
 	if res.PromptEvalCount != 3 || res.EvalCount != 4 {
 		t.Fatalf("usage = prompt %d eval %d, want 3 and 4", res.PromptEvalCount, res.EvalCount)
 	}
+}
+
+func TestLaravelBootAfterCoachLLMNew(t *testing.T) {
+	_, err := New(Config{API: apiOllama, Model: "qwen3:8b", Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	_ = tests.New(t).Context()
 }

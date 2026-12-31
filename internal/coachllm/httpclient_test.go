@@ -108,23 +108,16 @@ func TestInstallProductionDefaultTransport_wrapsOnceWithoutRecursion(t *testing.
 
 	InstallProductionDefaultTransport()
 	first := http.DefaultTransport
-	wrapped, ok := first.(*openaiReasoningRoundTripper)
+	transport, ok := first.(*http.Transport)
 	if !ok {
-		t.Fatalf("DefaultTransport type %T, want *openaiReasoningRoundTripper", first)
+		t.Fatalf("DefaultTransport type %T, want *http.Transport so Laravel boot can clone it", first)
 	}
-	if _, ok := wrapped.base.(*http.Transport); !ok {
-		t.Fatalf("wrapped inner type %T, want cloned *http.Transport", wrapped.base)
+	if transport.Proxy == nil {
+		t.Fatal("installed DefaultTransport Proxy is nil")
 	}
 
 	InstallProductionDefaultTransport()
 	if http.DefaultTransport != first {
 		t.Fatal("second InstallProductionDefaultTransport replaced DefaultTransport")
-	}
-	again, ok := http.DefaultTransport.(*openaiReasoningRoundTripper)
-	if !ok {
-		t.Fatalf("DefaultTransport type %T after second install", http.DefaultTransport)
-	}
-	if _, nested := again.base.(*openaiReasoningRoundTripper); nested {
-		t.Fatal("DefaultTransport wrap is recursive")
 	}
 }

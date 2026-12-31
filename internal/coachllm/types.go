@@ -76,7 +76,7 @@ type FallbackResult struct {
 }
 
 // Client is the CoachLLM implementation. Chat uses the Laravel Go AI SDK
-// through the production DefaultTransport installed by New. ListModels uses
+// through the loopback-aware DefaultTransport installed by New. ListModels uses
 // ProductionHTTPClient unless WithHTTPClient overrides that client.
 type Client struct {
 	cfg Config
