@@ -129,3 +129,33 @@ func (f *PlanCheckRequest) Rules() validation.Rules {
 		rule.Field(&f.Moves, rule.Required),
 	)
 }
+
+// PlanCoachRequest is POST /api/plan/coach input.
+type PlanCoachRequest struct {
+	Generation int64  `json:"generation"`
+	PlanID     string `json:"plan_id"`
+	Level      string `json:"level"`
+	Model      string `json:"model"`
+}
+
+func (f *PlanCoachRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.PlanID, rule.Required),
+		rule.Field(&f.Level, rule.Required, rule.In("nudge", "pointer", "answer")),
+	)
+}
+
+// HintRequest is POST /api/hint input.
+type HintRequest struct {
+	Generation   int64  `json:"generation"`
+	Level        int    `json:"level"`
+	RevealAnswer bool   `json:"reveal_answer"`
+	Model        string `json:"model"`
+}
+
+func (f *HintRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+	)
+}

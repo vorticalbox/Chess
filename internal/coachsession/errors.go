@@ -22,4 +22,10 @@ var (
 	ErrPlanTooManyPlies = errors.New("plan too many plies")
 	// ErrPlanGameAlreadyOver is returned when planning continues past a terminal position.
 	ErrPlanGameAlreadyOver = errors.New("plan cannot continue after the game is over")
+	// ErrUnknownPlanID is returned when plan coaching references a missing cache entry.
+	ErrUnknownPlanID = errors.New("unknown plan_id")
+	// ErrInvalidPlanCoachLevel is returned for an invalid plan coaching level.
+	ErrInvalidPlanCoachLevel = errors.New("invalid plan coach level")
+	// ErrInvalidHintLevel is returned when hint level is out of range.
+	ErrInvalidHintLevel = errors.New("invalid hint level")
 )
