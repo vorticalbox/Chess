@@ -91,7 +91,7 @@ func capturedBy(remaining map[chess.PieceType]int) []string {
 		}
 	}
 
-	var captured []string
+	captured := make([]string, 0)
 	for _, pt := range []chess.PieceType{chess.Queen, chess.Rook, chess.Bishop, chess.Knight} {
 		missing := startingPieceCount[pt] - remaining[pt]
 		for i := 0; i < missing; i++ {

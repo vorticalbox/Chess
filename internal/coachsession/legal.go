@@ -26,6 +26,9 @@ func LegalMoveMap(pos *chess.Position) map[string][]LegalMoveOption {
 		}
 		out[from] = append(out[from], opt)
 	}
+	for from, opts := range out {
+		out[from] = cloneSlice(opts)
+	}
 	return out
 }
 

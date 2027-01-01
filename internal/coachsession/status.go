@@ -33,7 +33,7 @@ func (s *ChessCoachSession) statusSnapshot(ctx context.Context) (Status, error) 
 	}
 
 	cards := s.mergeCoachCards()
-	modelNames := append([]string(nil), s.modelNames...)
+	modelNames := cloneSlice(s.modelNames)
 	defaultModel := s.llm.DefaultModel()
 	activeModel := s.model
 	if activeModel == "" {
@@ -77,9 +77,9 @@ func (s *ChessCoachSession) statusSnapshot(ctx context.Context) (Status, error) 
 		Game:           gameMeta,
 		History:        history,
 		CoachingCards:  cards,
-		Branches:       append([]coachstore.GameBranch(nil), s.loaded.Branches...),
-		Plans:          append([]coachstore.PlanBranch(nil), s.loaded.Plans...),
-		Chat:           append([]coachstore.ChatMessage(nil), s.loaded.Chat...),
+		Branches:       cloneSlice(s.loaded.Branches),
+		Plans:          cloneSlice(s.loaded.Plans),
+		Chat:           cloneSlice(s.loaded.Chat),
 		UndoEnabled:    s.undoEnabled(),
 		CanOfferDraw:   s.canOfferDraw(),
 		LastMove:       lastMove,
@@ -275,7 +275,7 @@ func (s *ChessCoachSession) Profile(ctx context.Context) (ProfileResponse, error
 		return ProfileResponse{}, err
 	}
 	s.ensureModelNamesUnlocked(ctx)
-	modelNames := append([]string(nil), s.modelNames...)
+	modelNames := cloneSlice(s.modelNames)
 	activeModel := s.model
 	if activeModel == "" {
 		activeModel = s.llm.DefaultModel()
