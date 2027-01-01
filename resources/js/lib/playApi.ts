@@ -2,6 +2,8 @@ import type {
     DrawResponse,
     GamesListResponse,
     MoveResponse,
+    PlanCheckResponse,
+    PlanLegalResponse,
     PlayStatus,
     ProfileResponse,
 } from '@/types/play';
@@ -41,6 +43,12 @@ export type PlayApiClient = {
     postResign: (generation: number) => Promise<PlayStatus>;
     postDraw: (generation: number) => Promise<DrawResponse>;
     postLoadGame: (generation: number, gameId: string) => Promise<PlayStatus>;
+    postPlanLegal: (generation: number, moves: string[]) => Promise<PlanLegalResponse>;
+    postPlanCheck: (
+        generation: number,
+        moves: string[],
+        note?: string,
+    ) => Promise<PlanCheckResponse>;
 };
 
 type FetchFn = typeof fetch;
@@ -122,6 +130,10 @@ export function createPlayApi(
         postDraw: (generation) => jsonPost<DrawResponse>('/api/draw', { generation }),
         postLoadGame: (generation, gameId) =>
             jsonPost<PlayStatus>('/api/games/load', { generation, game_id: gameId }),
+        postPlanLegal: (generation, moves) =>
+            jsonPost<PlanLegalResponse>('/api/plan/legal', { generation, moves }),
+        postPlanCheck: (generation, moves, note) =>
+            jsonPost<PlanCheckResponse>('/api/plan/check', { generation, moves, note: note ?? '' }),
     };
 }
 
