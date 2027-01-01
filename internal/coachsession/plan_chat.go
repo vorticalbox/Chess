@@ -97,6 +97,7 @@ func (s *ChessCoachSession) PlanChat(
 		s.mu.Unlock()
 		return PlanChatResponse{}, err
 	}
+	userMsgID := userMsg.ID
 	s.loaded.Chat = append(s.loaded.Chat, *userMsg)
 	s.appendChatContextTurnUnlocked("user", message)
 
@@ -111,7 +112,11 @@ func (s *ChessCoachSession) PlanChat(
 
 	activeFacts, err := s.lookupActivePlanAtPly(ctx, generation, plyIndex)
 	if err != nil {
+		rbErr := s.rollbackLastPlanChatUserTurnLocked(ctx, userMsgID)
 		s.mu.Unlock()
+		if rbErr != nil {
+			return PlanChatResponse{}, rbErr
+		}
 		return PlanChatResponse{}, err
 	}
 	s.mu.Unlock()
@@ -120,7 +125,7 @@ func (s *ChessCoachSession) PlanChat(
 	if extract.Kind == planchat.ExtractLine {
 		facts, err := evaluateChatLinePlan(ctx, analysis, startFEN, history, liveFEN, extract.UCIMoves)
 		if err != nil {
-			return PlanChatResponse{}, err
+			return s.abortPlanChatAfterUserPersist(ctx, userMsgID, err)
 		}
 		chatLineFacts = facts
 	}
@@ -141,25 +146,25 @@ func (s *ChessCoachSession) PlanChat(
 		Logger: logger,
 	})
 	if err != nil {
-		return PlanChatResponse{}, err
+		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, err)
 	}
 
 	uiJSON, err := marshalPlanChatUI()
 	if err != nil {
-		return PlanChatResponse{}, err
+		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, err)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if generation != s.generation {
-		return PlanChatResponse{}, ErrStaleGeneration
+		return s.rejectPlanChatAfterUserPersistLocked(ctx, userMsgID, ErrStaleGeneration)
 	}
 	if !s.isActive() {
-		return PlanChatResponse{}, ErrGameCompleted
+		return s.rejectPlanChatAfterUserPersistLocked(ctx, userMsgID, ErrGameCompleted)
 	}
 	cur := s.currentPosition()
 	if cur == nil || cur.FEN() != liveFEN {
-		return PlanChatResponse{}, ErrStaleGeneration
+		return s.rejectPlanChatAfterUserPersistLocked(ctx, userMsgID, ErrStaleGeneration)
 	}
 	if chatRes.AllowAnswer || revealAnswer {
 		s.allowAnswer = true
@@ -180,7 +185,7 @@ func (s *ChessCoachSession) PlanChat(
 		coachMsg.Fallback = 1
 	}
 	if err := s.store.AppendChatMessage(ctx, coachMsg); err != nil {
-		return PlanChatResponse{}, err
+		return s.rejectPlanChatAfterUserPersistLocked(ctx, userMsgID, err)
 	}
 	s.loaded.Chat = append(s.loaded.Chat, *coachMsg)
 	s.appendChatContextTurnUnlocked("coach", chatRes.Content)
@@ -192,6 +197,23 @@ func (s *ChessCoachSession) PlanChat(
 		Attempts:       chatRes.Attempts,
 		AllowAnswer:    s.allowAnswer,
 	}, nil
+}
+
+func (s *ChessCoachSession) abortPlanChatAfterUserPersist(ctx context.Context, userMsgID int64, cause error) (PlanChatResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rejectPlanChatAfterUserPersistLocked(ctx, userMsgID, cause)
+}
+
+func (s *ChessCoachSession) rejectPlanChatAfterUserPersistLocked(
+	ctx context.Context,
+	userMsgID int64,
+	cause error,
+) (PlanChatResponse, error) {
+	if err := s.rollbackLastPlanChatUserTurnLocked(ctx, userMsgID); err != nil {
+		return PlanChatResponse{}, err
+	}
+	return PlanChatResponse{}, cause
 }
 
 func evaluateChatLinePlan(

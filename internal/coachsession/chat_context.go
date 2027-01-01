@@ -2,6 +2,7 @@ package coachsession
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/vorticalbox/chess/internal/coachstore"
@@ -98,6 +99,28 @@ func (s *ChessCoachSession) appendChatContextTurnUnlocked(role, content string) 
 
 func (s *ChessCoachSession) chatContextTurnsCopy() []planchat.ChatTurn {
 	return cloneSlice(s.chatCtx.Turns)
+}
+
+// rollbackLastPlanChatUserTurnLocked removes the user row for an aborted PlanChat
+// turn from SQLite, loaded.Chat, and chatContext. Caller must hold s.mu.
+func (s *ChessCoachSession) rollbackLastPlanChatUserTurnLocked(ctx context.Context, userMsgID int64) error {
+	if userMsgID == 0 {
+		return fmt.Errorf("coachsession: plan chat rollback missing message id")
+	}
+	if err := s.store.DeleteChatMessageByID(ctx, userMsgID); err != nil {
+		return err
+	}
+	for i := len(s.loaded.Chat) - 1; i >= 0; i-- {
+		if s.loaded.Chat[i].ID == userMsgID {
+			s.loaded.Chat = append(s.loaded.Chat[:i], s.loaded.Chat[i+1:]...)
+			break
+		}
+	}
+	n := len(s.chatCtx.Turns)
+	if n > 0 && s.chatCtx.Turns[n-1].Role == "user" {
+		s.chatCtx.Turns = s.chatCtx.Turns[:n-1]
+	}
+	return nil
 }
 
 func (s *ChessCoachSession) persistPositionDivider(ctx context.Context) error {

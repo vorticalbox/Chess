@@ -3,7 +3,9 @@ package coachsession
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/coachstore"
@@ -72,6 +74,76 @@ func TestPlanChatPersistsUserAndCoachForAmbiguous(t *testing.T) {
 	if users != 1 || coaches != 1 {
 		t.Fatalf("user=%d coach=%d chat=%+v", users, coaches, st.Chat)
 	}
+}
+
+func TestPlanChatRollsBackUserRowWhenStaleAfterLLM(t *testing.T) {
+	store := openTestCoachStore(t)
+	block := make(chan struct{})
+	chatEntered := make(chan struct{})
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		close(chatEntered)
+		<-block
+		return coachllm.ChatResponse{Content: "Consider piece activity and king safety."}, nil
+	}
+	s := newTestSession(t, store, llm)
+	ctx := context.Background()
+	const userText = "Why should I develop pieces here?"
+	gen := s.Generation()
+	fen := mustLiveFEN(t, s)
+	gameID := mustGameID(t, s)
+
+	var wg sync.WaitGroup
+	var planErr error
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_, planErr = s.PlanChat(ctx, gen, fen, userText, "", false)
+	}()
+
+	select {
+	case <-chatEntered:
+	case <-time.After(5 * time.Second):
+		close(block)
+		t.Fatal("timed out waiting for plan chat LLM")
+	}
+
+	if _, err := s.SetLevel(ctx, s.Generation(), "intermediate"); err != nil {
+		close(block)
+		t.Fatalf("set level: %v", err)
+	}
+	close(block)
+	wg.Wait()
+
+	if planErr != ErrStaleGeneration {
+		t.Fatalf("plan chat err = %v want ErrStaleGeneration", planErr)
+	}
+	msgs, err := store.ListChatMessages(ctx, gameID)
+	if err != nil {
+		t.Fatalf("list chat: %v", err)
+	}
+	for _, msg := range msgs {
+		if msg.Role == "user" && strings.Contains(msg.Content, userText) {
+			t.Fatalf("orphan user plan-chat row persisted: %+v", msg)
+		}
+	}
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	for _, msg := range st.Chat {
+		if msg.Role == "user" && strings.Contains(msg.Content, userText) {
+			t.Fatalf("orphan user message in status.chat: %+v", msg)
+		}
+	}
+	s.mu.Lock()
+	for _, turn := range s.chatCtx.Turns {
+		if turn.Role == "user" && strings.Contains(turn.Content, userText) {
+			s.mu.Unlock()
+			t.Fatalf("orphan user turn in chatContext: %+v", turn)
+		}
+	}
+	s.mu.Unlock()
 }
 
 func TestPlanChatFenMismatch(t *testing.T) {
