@@ -271,6 +271,45 @@ func TestExportNestedPGNForkSharedPrefixThenDiverge(t *testing.T) {
 	}
 }
 
+func TestExportNestedPGNForkSharedPrefixWhileMainlineContinues(t *testing.T) {
+	tree := movetree.NewMoveTree(coachstore.StandardStartFEN)
+	main := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1"}
+	tree.SetMainHistory(main)
+	if _, err := tree.Fork(movetree.MainBranchID, 6, "Same then d3", []string{"b5a4", "g8f6", "d2d3"}); err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+
+	pgn, err := tree.ExportNestedPGN(movetree.ExportNestedPGNOptions{White: "Player", Black: "Stockfish", Result: "*"})
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	parsed, err := chess.ParsePGN(strings.NewReader(pgn))
+	if err != nil {
+		t.Fatalf("parse pgn: %v\n%s", err, pgn)
+	}
+	mainLine := parsed.MoveTree().MainLine()
+	if len(mainLine) < 9 {
+		t.Fatalf("mainline too short: %d\n%s", len(mainLine), pgn)
+	}
+	if strings.Contains(mainLine[6].Comments(), "Same then d3") {
+		t.Fatalf("fork label on mainline Ba4: %q\n%s", mainLine[6].Comments(), pgn)
+	}
+	nf6 := mainLine[7]
+	var found bool
+	for _, v := range nf6.Variations() {
+		if v != nil && strings.Contains(v.Comments(), "Same then d3") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected nested d3 variation after mainline Nf6; pgn:\n%s", pgn)
+	}
+	if !strings.Contains(pgn, "(") {
+		t.Fatalf("expected nested variation parentheses in:\n%s", pgn)
+	}
+}
+
 func TestExportNestedPGNMainlineTwoForksPlanInForkA(t *testing.T) {
 	tree := movetree.NewMoveTree(coachstore.StandardStartFEN)
 	main := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6"}

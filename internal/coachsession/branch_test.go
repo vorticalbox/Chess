@@ -750,11 +750,11 @@ func TestForkUndoPreservesMainlineChatAndMetrics(t *testing.T) {
 	if _, err := s.MoveCoach(context.Background(), gen, 7); err != nil {
 		t.Fatalf("mainline coach ply 7: %v", err)
 	}
-	st, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 8, "try b3", nil)
+	st, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 4, "try d4", nil)
 	if err != nil {
 		t.Fatalf("fork: %v", err)
 	}
-	res, err := s.PlayMove(context.Background(), st.Generation, "b2b3")
+	res, err := s.PlayMove(context.Background(), st.Generation, "d2d4")
 	if err != nil {
 		t.Fatalf("fork move: %v", err)
 	}
