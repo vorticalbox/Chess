@@ -48,9 +48,10 @@ func NewMoveTree(startFEN string) *MoveTree {
 		startFEN = coachstore.StandardStartFEN
 	}
 	t := &MoveTree{
-		StartFEN: startFEN,
-		branches: make(map[string]*Branch),
-		activeID: MainBranchID,
+		StartFEN:    startFEN,
+		branches:    make(map[string]*Branch),
+		activeID:    MainBranchID,
+		nextForkNum: 1,
 	}
 	t.branches[MainBranchID] = &Branch{
 		ID:       MainBranchID,
