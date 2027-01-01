@@ -240,9 +240,9 @@ func mustPreset(t *testing.T, level string) engine.OpponentConfig {
 }
 
 type recordingOpponent struct {
-	inner           engine.OpponentEngine
-	configureCalls  []engine.OpponentConfig
-	playCalls       []engine.OpponentConfig
+	inner          engine.OpponentEngine
+	configureCalls []engine.OpponentConfig
+	playCalls      []engine.OpponentConfig
 }
 
 func newRecordingOpponent(inner engine.OpponentEngine) *recordingOpponent {
@@ -354,12 +354,63 @@ func TestDrawDeclinedBeforeTwentyPlies(t *testing.T) {
 	store := openTestCoachStore(t)
 	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
 	gen := s.Generation()
+	st, err := s.Status(context.Background())
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if st.CanOfferDraw {
+		t.Fatal("expected can_offer_draw false before 20 plies without automatic claim")
+	}
 	res, err := s.Draw(context.Background(), gen)
 	if err != nil {
 		t.Fatalf("draw: %v", err)
 	}
 	if res.Accepted {
 		t.Fatal("expected draw declined before 20 plies")
+	}
+	if res.Status.CanOfferDraw {
+		t.Fatal("expected can_offer_draw false after declined mutual offer")
+	}
+}
+
+func TestCanOfferDrawThreefoldBeforeTwentyPlies(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	ctx := context.Background()
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	seed := []string{"g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8"}
+	loaded, err := store.LoadGame(ctx, st.Game.ID)
+	if err != nil {
+		t.Fatalf("load game: %v", err)
+	}
+	for i := range loaded.Branches {
+		if loaded.Branches[i].ID == coachstore.MainBranchID {
+			loaded.Branches[i].HistoryJSON = encodeHistoryJSON(seed)
+			if err := store.UpsertGameBranch(ctx, &loaded.Branches[i]); err != nil {
+				t.Fatalf("upsert branch: %v", err)
+			}
+			break
+		}
+	}
+	loaded.Game.UpdatedAt = coachstore.NowTimestamp()
+	if err := store.SaveGame(ctx, &loaded.Game); err != nil {
+		t.Fatalf("save game: %v", err)
+	}
+	st, err = s.LoadGame(ctx, s.Generation(), st.Game.ID)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if len(st.History) >= 20 {
+		t.Fatalf("history len = %d, want <20", len(st.History))
+	}
+	if !st.CanOfferDraw {
+		t.Fatal("expected can_offer_draw true for claimable threefold before 20 plies")
+	}
+	if st.Status != coachstore.GameStatusActive {
+		t.Fatalf("status = %q, want active until draw is claimed", st.Status)
 	}
 }
 

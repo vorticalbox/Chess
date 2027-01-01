@@ -248,7 +248,22 @@ func (s *ChessCoachSession) undoEnabled() bool {
 }
 
 func (s *ChessCoachSession) canOfferDraw() bool {
-	return s.isActive() && s.plyCount() >= 20
+	if !s.isActive() {
+		return false
+	}
+	if s.plyCount() >= 20 {
+		return true
+	}
+	if s.chessGame == nil {
+		return false
+	}
+	for _, method := range s.chessGame.EligibleDraws() {
+		switch method {
+		case chess.ThreefoldRepetition, chess.FiftyMoveRule, chess.InsufficientMaterial:
+			return true
+		}
+	}
+	return false
 }
 
 // Profile returns the learner profile summary and optional runtime fields.

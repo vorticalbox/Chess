@@ -24,6 +24,24 @@ describe('PlayControls', () => {
         expect(screen.getByTestId('control-draw')).toBeDisabled();
     });
 
+    it('enables draw when game is active and can_offer_draw is true', () => {
+        render(
+            <PlayControls
+                undoEnabled
+                canOfferDraw
+                gameActive
+                onUndo={vi.fn()}
+                onFlip={vi.fn()}
+                onResign={vi.fn()}
+                onDraw={vi.fn()}
+                onNewGame={vi.fn()}
+                onCopyPgn={vi.fn()}
+                onDownloadPgn={vi.fn()}
+            />,
+        );
+        expect(screen.getByTestId('control-draw')).toBeEnabled();
+    });
+
     it('disables draw when can_offer_draw is false', () => {
         render(
             <PlayControls
