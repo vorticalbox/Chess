@@ -16,7 +16,7 @@ export type MoveInspectPopoverProps = {
     onShowMe: (plan: PlanBranch) => void;
     onBackToList: () => void;
     onBackToLive: () => void;
-    onForkFromHere: (label: string) => void;
+    onForkFromHere: (label: string) => void | Promise<boolean>;
     onSwitchToFork: (branchId: string) => void;
     onDeleteFork: (branchId: string) => void;
 };
@@ -136,7 +136,14 @@ export default function MoveInspectPopover({
                     data-testid="fork-from-here"
                     disabled={forkBusy}
                     className="w-full rounded-md border border-indigo-500/50 bg-indigo-500/15 px-3 py-1.5 text-sm font-medium text-indigo-100 hover:bg-indigo-500/25 disabled:opacity-50"
-                    onClick={() => onForkFromHere(forkLabel.trim())}
+                    onClick={() => {
+                        void (async () => {
+                            const result = await onForkFromHere(forkLabel.trim());
+                            if (result === true) {
+                                setForkLabel('');
+                            }
+                        })();
+                    }}
                 >
                     Fork from here
                 </button>

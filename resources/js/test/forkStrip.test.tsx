@@ -131,6 +131,50 @@ describe('MoveInspectPopover fork actions', () => {
         fireEvent.click(screen.getByTestId('fork-from-here'));
         expect(onFork).toHaveBeenCalledWith('Try Bd3');
     });
+
+    function renderForkPopover(onForkFromHere: (label: string) => void | Promise<boolean>) {
+        const anchor = document.createElement('button');
+        document.body.appendChild(anchor);
+        render(
+            <MoveInspectPopover
+                open
+                anchorEl={anchor}
+                ply={6}
+                parentBranchId="main"
+                branches={forkBranches()}
+                plans={[]}
+                selectedPlanId={null}
+                onSelectPlan={vi.fn()}
+                onShowMe={vi.fn()}
+                onBackToList={vi.fn()}
+                onBackToLive={vi.fn()}
+                onForkFromHere={onForkFromHere}
+                onSwitchToFork={vi.fn()}
+                onDeleteFork={vi.fn()}
+            />,
+        );
+        return anchor;
+    }
+
+    it('clears fork label input after a successful fork', async () => {
+        const onFork = vi.fn(async () => true);
+        renderForkPopover(onFork);
+        const input = screen.getByTestId('fork-label-input') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'Try d4' } });
+        fireEvent.click(screen.getByTestId('fork-from-here'));
+        await waitFor(() => expect(onFork).toHaveBeenCalledWith('Try d4'));
+        await waitFor(() => expect(input).toHaveValue(''));
+    });
+
+    it('retains fork label input when fork request fails', async () => {
+        const onFork = vi.fn(async () => false);
+        renderForkPopover(onFork);
+        const input = screen.getByTestId('fork-label-input') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'Try d4' } });
+        fireEvent.click(screen.getByTestId('fork-from-here'));
+        await waitFor(() => expect(onFork).toHaveBeenCalledWith('Try d4'));
+        expect(input).toHaveValue('Try d4');
+    });
 });
 
 describe('Play sandbox fork UI', () => {
