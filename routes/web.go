@@ -30,6 +30,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	api.Post("/games/load", play.LoadGame)
 	api.Post("/plan/legal", play.PlanLegal)
 	api.Post("/plan/check", play.CheckPlan)
+	api.Post("/plan/coach", play.PlanCoach)
+	api.Post("/hint", play.Hint)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

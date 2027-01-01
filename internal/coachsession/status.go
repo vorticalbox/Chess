@@ -68,6 +68,7 @@ func (s *ChessCoachSession) statusSnapshot(ctx context.Context) (Status, error) 
 		FEN:            fen,
 		LegalMoves:     LegalMoveMap(pos),
 		Generation:     s.generation,
+		AllowAnswer:    s.allowAnswer,
 		HumanColor:     humanColorString(s.humanColor),
 		Status:         g.Status,
 		Result:         g.Result,
@@ -214,6 +215,10 @@ func (s *ChessCoachSession) mergeCoachCards() []CoachCard {
 	}
 	for _, msg := range s.loaded.Chat {
 		if msg.Role != "coach" {
+			continue
+		}
+		switch coachUIActionKind(msg.UIActionsJSON) {
+		case "plan_coach", "socratic_hint":
 			continue
 		}
 		ply := msg.PlyIndex

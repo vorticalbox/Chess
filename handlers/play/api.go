@@ -184,6 +184,32 @@ func CheckPlan(r *web.Request) *web.Response {
 	return web.JSON(res)
 }
 
+// PlanCoach returns progressive coaching for a cached plan check.
+func PlanCoach(r *web.Request) *web.Response {
+	form, err := r.Validate[PlanCoachRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, err := sessionFrom(r).PlanCoach(r.Context(), form.Generation, form.PlanID, form.Level, form.Model)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
+// Hint returns a Socratic hint or reveals the best move on the live position.
+func Hint(r *web.Request) *web.Response {
+	form, err := r.Validate[HintRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, err := sessionFrom(r).SocraticHint(r.Context(), form.Generation, form.Level, form.RevealAnswer, form.Model)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
 // LoadGame switches the session to a saved game aggregate.
 func LoadGame(r *web.Request) *web.Response {
 	form, err := r.Validate[LoadGameRequest]()
@@ -224,6 +250,15 @@ func respondSessionErr(err error) *web.Response {
 	}
 	if errors.Is(err, coachsession.ErrPlanGameAlreadyOver) {
 		return web.Abortf(http.StatusBadRequest, "plan cannot continue after the game is over")
+	}
+	if errors.Is(err, coachsession.ErrUnknownPlanID) {
+		return web.Abortf(http.StatusBadRequest, "unknown plan_id")
+	}
+	if errors.Is(err, coachsession.ErrInvalidPlanCoachLevel) {
+		return web.Abortf(http.StatusBadRequest, "invalid plan coach level")
+	}
+	if errors.Is(err, coachsession.ErrInvalidHintLevel) {
+		return web.Abortf(http.StatusBadRequest, "invalid hint level")
 	}
 	return web.Fail(err)
 }
