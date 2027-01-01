@@ -123,6 +123,8 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 | `POST` | `/api/resign` | Resign active game |
 | `POST` | `/api/draw` | Draw claims and mutual agreement |
 | `POST` | `/api/games/load` | Load a saved game |
+| `POST` | `/api/plan/legal` | Planning-board legal map, SAN list, server `material`, `is_game_over`, and termination strings (same mapping as live play: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`) |
+| `POST` | `/api/plan/check` | Deterministic plan verdict (`plan_id`, move-by-move template strings, **Show me** replay frames); does not mutate the live game |
 
 ### Play controls
 
@@ -137,12 +139,13 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 - **Settings** gear — read-only popover with server fields only: `stockfish_path`, `stockfish_found`, `coach_db_path`, `llm_api`, and the active `model` (no client-side probing).
 - **Copy / Download PGN** — export from `GET /api/pgn`.
 - **Promotion picker** — choose queen, rook, bishop, or knight when the legal-move map requires promotion.
+- **Plan** — on your turn, sketch a 1–8 ply line for both sides on a non-destructive planning board (see [Plan mode (Phase 5)](#plan-mode-phase-5)).
 
 Past moves across the top support click-to-preview with a “Back to live” control. The coach rail shows merged move-grade cards and grounded commentary, including plain **fallback** badges when templates are used.
 
-### Phase 4 chrome only
+### Header chrome (through Phase 5)
 
-The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Phase 4 also includes the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, and Copy/Download PGN. **Plan**, **Hint**, the chat composer, Fork popover, Adaptive difficulty pill, and **Review Key Moments** are not part of Phase 4.
+The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 5 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, and **Plan** on the Play tab. **Hint** is still absent/disabled until Phase 6. The chat composer, Fork popover, Adaptive difficulty pill, and **Review Key Moments** land in later phases.
 
 ### CSRF on local HTTP
 
@@ -150,11 +153,23 @@ Browsers do not send `Sec-Fetch-Site` over plain `http://127.0.0.1`, so CSRF can
 
 ### Play without an LLM
 
-Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. Plan mode, Socratic Hints, Plan Chat, Lessons, and the other later-phase coaching surfaces are not in Phase 4.
+Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. **Plan mode** also works fully offline with no LLM: `POST /api/plan/legal` and `POST /api/plan/check` use deterministic Go + Stockfish templates only. Socratic Hints, Plan Chat, Lessons, and the other later-phase coaching surfaces are not in the app yet.
+
+## Plan mode (Phase 5)
+
+On your turn, **Plan** opens a non-destructive sandbox on top of the live position. Sketch what you expect both sides to play (1–8 half-moves), optionally describe your idea in **What are you trying to do?**, then press **Done**. The server returns move-by-move template verdicts (no LLM). **Show me** animates your line on the preview layer, pauses at the break point, plays the refutation, then returns to the real board. **Cancel** or leaving Plan discards the sketch without touching mainline FEN, history, `generation`, or Stockfish opponent replies.
+
+1. **Plan** — enter planning mode when the server allows it (`can_plan` on the status snapshot; active game, human to move on the live board).
+2. **Sketch** — drag pieces on the planning board for both colors, up to eight plies. Stepping calls `POST /api/plan/legal` with the current UCI prefix and session `generation`; the response supplies FEN, `legal_moves`, parallel `san_list`, server-computed `material` (including captured strips), `is_game_over`, and `termination` when the planning line ends. Playback stops automatically at checkmate, stalemate, or a draw claim on the planning board. **Undo** inside Plan walks back one half-move in the sketch only. Reuse the promotion picker when required.
+3. **Optional note** — free-text intent (trimmed, max 2000 characters) stored with the check result and metrics only.
+4. **Done** — `POST /api/plan/check` with `generation`, the full UCI list (1–8 moves; first move must be your color), and optional `note`. Verdicts are plain-English templates from Go; response includes `plan_id`, `holds`, break metadata, `move_verdicts`, and `show_me` frame arrays for replay.
+5. **Show me** — client-side replay from `show_me.plan_frames` and `show_me.refutation_frames`; any interaction during replay cancels back to the live position.
+
+Plan JSON routes use the same **web** group CSRF rules as other Play POSTs: `credentials: "same-origin"` and `X-CSRF-TOKEN` from the page meta tag.
 
 ## LLM provider configuration
 
-Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Plan mode, Socratic Hints, Plan Chat, Lessons, and the rest of the coaching UI land in later phases. Play remains usable offline with no LLM server: move coach uses deterministic templates when the provider is missing or fails, with `fallback: true` and `fallback_reason` in the JSON payload.
+Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Socratic Hints, Plan Chat, Lessons, and the rest of the conversational coaching UI land in later phases. Play (including Plan) remains usable offline with no LLM server: move coach uses deterministic templates when the provider is missing or fails, with `fallback: true` and `fallback_reason` in the JSON payload.
 
 Copy values into `.env` (see `.env.example`). Supported `LLM_API` values are `ollama`, `openai`, and `anthropic`. Any other value is rejected at configuration load.
 
@@ -264,7 +279,7 @@ LLM_TIMEOUT=180
 
 ## Verification
 
-Phase 4 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+Phase sign-off (through Phase 5) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
 
 ```bash
 go vet ./...
