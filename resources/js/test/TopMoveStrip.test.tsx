@@ -72,6 +72,31 @@ describe('TopMoveStrip', () => {
         expect(screen.queryByTestId('saved-plan-dot-2')).not.toBeInTheDocument();
     });
 
+    it('shows amber dot and selects ply 0 for a start-position saved plan', () => {
+        const onSelect = vi.fn();
+        const plan: PlanBranch = {
+            id: 'p0',
+            game_id: 'g1',
+            branch_id: 'main',
+            ply_index: 0,
+            start_fen: 'root-fen',
+            moves_uci_json: '[]',
+            moves_san_json: '[]',
+            note: 'before first move',
+            holds: 1,
+            break_ply: null,
+            result_json: '{}',
+            created_at: '2026-01-01T00:00:00Z',
+        };
+        renderStrip({ plans: [plan], onSelectPly: onSelect, activePly: 2, livePly: 2 });
+
+        expect(screen.getByTestId('saved-plan-dot-0')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('move-ply-0'));
+        expect(onSelect).toHaveBeenCalled();
+        expect(onSelect.mock.calls[0]![0]).toBe(0);
+        expect(onSelect.mock.calls[0]![1]).toBeInstanceOf(HTMLElement);
+    });
+
     it('hides amber dot for plans on another branch', () => {
         const plan: PlanBranch = {
             id: 'p1',

@@ -68,6 +68,11 @@ export default function TopMoveStrip({
                     </button>
                 ) : null}
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <StartPill
+                        active={activePly === 0}
+                        showSavedPlanDot={plyHasSavedPlan(plans, activeBranchId, 0)}
+                        onClick={(anchor) => onSelectPly(0, anchor)}
+                    />
                     {tokens.map((row) => (
                         <span key={row.moveNumber} className="inline-flex items-center gap-1 text-sm text-slate-300">
                             <span className="text-slate-500">{row.moveNumber}.</span>
@@ -92,6 +97,39 @@ export default function TopMoveStrip({
                 </div>
             </div>
         </div>
+    );
+}
+
+function StartPill({
+    active,
+    showSavedPlanDot,
+    onClick,
+}: {
+    active: boolean;
+    showSavedPlanDot: boolean;
+    onClick: (anchor: HTMLElement) => void;
+}) {
+    return (
+        <button
+            type="button"
+            data-testid="move-ply-0"
+            title="Start position"
+            className={`relative shrink-0 rounded px-1.5 py-0.5 text-xs ${
+                active
+                    ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/50'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+            }`}
+            onClick={(event) => onClick(event.currentTarget)}
+        >
+            Start
+            {showSavedPlanDot ? (
+                <span
+                    aria-hidden
+                    data-testid="saved-plan-dot-0"
+                    className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-amber-400 ring-1 ring-slate-900"
+                />
+            ) : null}
+        </button>
     );
 }
 
