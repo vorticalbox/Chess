@@ -43,6 +43,7 @@ function baseApi(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
         postPlanCheck: vi.fn(),
         postPlanCoach: vi.fn(),
         postHint: vi.fn(),
+        postPlanChat: vi.fn(),
         ...overrides,
     } as PlayApiClient;
 }
@@ -422,6 +423,54 @@ describe('Play plan integration', () => {
         const confirm = await screen.findByTestId('new-game-confirm');
         fireEvent.click(confirm);
         await waitFor(() => expect(screen.queryByTestId('planning-banner')).not.toBeInTheDocument());
+    });
+
+    it('shows the start-position saved-plan dot after plan check refreshes status', async () => {
+        const plan = {
+            id: 'plan-start',
+            game_id: 'game-1',
+            branch_id: 'main',
+            ply_index: 0,
+            start_fen: mockPlayStatus().fen,
+            moves_uci_json: '["e2e4"]',
+            moves_san_json: '["e4"]',
+            note: 'claim the center',
+            holds: 1,
+            break_ply: null,
+            result_json: '{}',
+            created_at: '2026-01-01T00:00:00Z',
+        };
+        const postPlanCheck = vi.fn(async () => ({
+            plan_id: 'plan-start',
+            anchor_ply: 0,
+            start_fen: mockPlayStatus().fen,
+            human_color: 'white' as const,
+            note: 'claim the center',
+            holds: true,
+            break_ply: null,
+            break_kind: null,
+            opponent_had_better: false,
+            summary: 'holds',
+            plies: [],
+            move_verdicts: ['1. e4 — Best'],
+            show_me: { plan_frames: [], refutation_frames: [] },
+        }));
+        const getStatus = vi.fn(async () => mockPlayStatus({ can_plan: true, plans: [plan] }));
+        const postPlanLegal = vi.fn(async (_g: number, moves: string[]) =>
+            legalResponse({
+                ply_count: moves.length,
+                san_list: moves.length ? ['e4'] : [],
+            }),
+        );
+        const api = baseApi({ postPlanLegal, postPlanCheck, getStatus });
+        render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        expect(screen.queryByTestId('saved-plan-dot-0')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('control-plan'));
+        await waitFor(() => screen.getByTestId('planning-banner'));
+        await planMoveE4();
+        fireEvent.click(screen.getByTestId('plan-done'));
+        await waitFor(() => expect(getStatus).toHaveBeenCalled());
+        expect(await screen.findByTestId('saved-plan-dot-0')).toBeInTheDocument();
     });
 
     it('ignores delayed plan check after resign', async () => {

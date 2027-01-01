@@ -36,6 +36,7 @@ func (s *ChessCoachSession) Resign(ctx context.Context, generation int64) (Statu
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	s.clearChatContext()
 	return s.statusSnapshot(ctx)
 }
 
@@ -61,6 +62,7 @@ func (s *ChessCoachSession) Draw(ctx context.Context, generation int64) (DrawRes
 					return DrawResult{}, err
 				}
 				s.bumpGeneration()
+				s.clearChatContext()
 				st, err := s.statusSnapshot(ctx)
 				return DrawResult{Accepted: true, Status: st}, err
 			}
@@ -93,6 +95,7 @@ func (s *ChessCoachSession) Draw(ctx context.Context, generation int64) (DrawRes
 		return DrawResult{}, err
 	}
 	s.bumpGeneration()
+	s.clearChatContext()
 	st, err := s.statusSnapshot(ctx)
 	return DrawResult{Accepted: true, Status: st}, err
 }

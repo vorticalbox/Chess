@@ -214,11 +214,14 @@ func (s *ChessCoachSession) mergeCoachCards() []CoachCard {
 		}
 	}
 	for _, msg := range s.loaded.Chat {
+		if msg.Role == "divider" || msg.Role == "user" {
+			continue
+		}
 		if msg.Role != "coach" {
 			continue
 		}
 		switch coachUIActionKind(msg.UIActionsJSON) {
-		case "plan_coach", "socratic_hint":
+		case "plan_coach", "socratic_hint", "plan_chat":
 			continue
 		}
 		ply := msg.PlyIndex

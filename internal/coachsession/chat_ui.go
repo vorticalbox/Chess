@@ -14,6 +14,16 @@ func marshalPlanCoachUI(planID, level string) (string, error) {
 	return string(raw), nil
 }
 
+func marshalPlanChatUI() (string, error) {
+	raw, err := json.Marshal(map[string]any{
+		"kind": "plan_chat",
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
 func marshalSocraticHintUI(level int, reveal bool) (string, error) {
 	raw, err := json.Marshal(map[string]any{
 		"kind":   "socratic_hint",

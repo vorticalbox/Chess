@@ -33,6 +33,13 @@ function apiStub(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
             allow_answer: false,
             max_level: 3,
         })),
+        postPlanChat: vi.fn(async () => ({
+            content: '',
+            fallback: false,
+            fallback_reason: '',
+            attempts: 1,
+            allow_answer: false,
+        })),
         ...overrides,
     } as PlayApiClient;
 }

@@ -32,6 +32,7 @@ func (s *ChessCoachSession) SetModel(ctx context.Context, generation int64, mode
 	}
 	s.model = model
 	s.bumpGeneration()
+	s.clearChatContext()
 	s.mu.Unlock()
 
 	s.refreshModelNames(ctx)

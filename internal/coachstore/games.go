@@ -154,7 +154,13 @@ func fillGameTimestamps(game *Game, refreshUpdatedAt bool) {
 	if game.CreatedAt == "" {
 		game.CreatedAt = now
 	}
-	if refreshUpdatedAt || game.UpdatedAt == "" {
+	if game.UpdatedAt == "" {
+		game.UpdatedAt = now
+		return
+	}
+	// Keep a caller-supplied UpdatedAt that is already ahead of now so New Game
+	// can stay LatestActiveGame when RFC3339 timestamps share the same second.
+	if refreshUpdatedAt && game.UpdatedAt <= now {
 		game.UpdatedAt = now
 	}
 }

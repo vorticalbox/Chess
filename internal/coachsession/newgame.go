@@ -3,6 +3,7 @@ package coachsession
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/corentings/chess/v3"
 
@@ -20,8 +21,22 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 	if _, err := engine.PresetConfig(level); err != nil {
 		return Status{}, err
 	}
+	prevID := ""
+	prevUpdatedAt := ""
+	if s.loaded != nil {
+		prevID = s.loaded.Game.ID
+		prevUpdatedAt = s.loaded.Game.UpdatedAt
+	}
 	if s.loaded != nil && s.isActive() && len(s.history) == 0 {
-		if err := s.resetEmptyGame(ctx, color, level); err != nil {
+		hasCoach, err := s.store.GameHasPersistedCoachContent(ctx, s.loaded.Game.ID)
+		if err != nil {
+			return Status{}, err
+		}
+		if hasCoach {
+			if err := s.insertNewGame(ctx, color, level); err != nil {
+				return Status{}, err
+			}
+		} else if err := s.resetEmptyGame(ctx, color, level); err != nil {
 			return Status{}, err
 		}
 	} else {
@@ -35,6 +50,9 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 	s.humanMoveCount = 0
 	s.metrics = nil
 	s.loaded.Chat = nil
+	s.loaded.Plans = nil
+	s.planCache = nil
+	s.planCacheOrder = nil
 
 	startFEN := coachstore.StandardStartFEN
 	s.chessGame, _ = buildChessGame(startFEN, nil)
@@ -52,8 +70,31 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 	if err := s.persistBranchAndGame(ctx); err != nil {
 		return Status{}, err
 	}
+	if prevID != "" && s.loaded != nil && s.loaded.Game.ID != prevID {
+		if err := s.ensureUpdatedAfter(ctx, prevUpdatedAt); err != nil {
+			return Status{}, err
+		}
+	}
 	s.bumpGeneration()
+	s.clearChatContext()
 	return s.statusSnapshot(ctx)
+}
+
+// ensureUpdatedAfter keeps LatestActiveGame on the newly inserted game when
+// RFC3339 timestamps share the same second as the previous unfinished game.
+func (s *ChessCoachSession) ensureUpdatedAfter(ctx context.Context, prevUpdatedAt string) error {
+	if s.loaded == nil || prevUpdatedAt == "" {
+		return nil
+	}
+	if s.loaded.Game.UpdatedAt > prevUpdatedAt {
+		return nil
+	}
+	prev, err := time.Parse(time.RFC3339, prevUpdatedAt)
+	if err != nil {
+		return nil
+	}
+	s.loaded.Game.UpdatedAt = coachstore.FormatTimestamp(prev.Add(time.Second))
+	return s.store.SaveGame(ctx, &s.loaded.Game)
 }
 
 func (s *ChessCoachSession) resetEmptyGame(ctx context.Context, color, level string) error {
@@ -125,6 +166,7 @@ func (s *ChessCoachSession) LoadGame(ctx context.Context, generation int64, game
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	s.seedChatContextFromLoaded()
 	return s.statusSnapshot(ctx)
 }
 
@@ -152,5 +194,6 @@ func (s *ChessCoachSession) SetLevel(ctx context.Context, generation int64, leve
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	s.clearChatContext()
 	return s.statusSnapshot(ctx)
 }

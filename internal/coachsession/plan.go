@@ -136,10 +136,69 @@ func (s *ChessCoachSession) CheckPlan(ctx context.Context, generation int64, mov
 	}
 
 	planID := s.cachePlanResult(generation, anchorPly, note, result)
+	if err := s.persistPlanBranch(ctx, planID, anchorPly, note, result); err != nil {
+		return PlanCheckResponse{}, err
+	}
 	if err := s.persistPlanCheckMetric(ctx, anchorPly, note, planID, result); err != nil {
 		return PlanCheckResponse{}, err
 	}
 	return planCheckResponse(planID, anchorPly, result), nil
+}
+
+func (s *ChessCoachSession) persistPlanBranch(ctx context.Context, planID string, anchorPly int64, note string, result plancheck.Result) error {
+	uciJSON, err := json.Marshal(planMovesUCI(result))
+	if err != nil {
+		return err
+	}
+	sanList := make([]string, len(result.Plies))
+	for i, p := range result.Plies {
+		sanList[i] = p.SAN
+	}
+	sanJSON, err := json.Marshal(sanList)
+	if err != nil {
+		return err
+	}
+	resultJSON, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
+	var breakPly *int64
+	if result.BreakPly != nil {
+		v := int64(*result.BreakPly)
+		breakPly = &v
+	}
+	holds := int64(0)
+	if result.Holds {
+		holds = 1
+	}
+	row := &coachstore.PlanBranch{
+		ID:           planID,
+		GameID:       s.loaded.Game.ID,
+		BranchID:     branchID,
+		PlyIndex:     anchorPly,
+		StartFEN:     result.StartFEN,
+		MovesUCIJSON: string(uciJSON),
+		MovesSANJSON: string(sanJSON),
+		Note:         note,
+		Holds:        holds,
+		BreakPly:     breakPly,
+		ResultJSON:   string(resultJSON),
+		CreatedAt:    coachstore.NowTimestamp(),
+	}
+	if err := s.store.SavePlanBranch(ctx, row); err != nil {
+		return err
+	}
+	s.loaded.Plans = append(s.loaded.Plans, *row)
+	if err := s.store.EnforceMaxPlansPerGame(ctx, s.loaded.Game.ID, 50); err != nil {
+		return err
+	}
+	plans, err := s.store.ListPlanBranches(ctx, s.loaded.Game.ID, nil)
+	if err != nil {
+		return err
+	}
+	s.loaded.Plans = plans
+	return nil
 }
 
 func (s *ChessCoachSession) planGameCopy() (*chess.Game, error) {
@@ -343,11 +402,14 @@ func (s *ChessCoachSession) cachePlanResult(generation, anchorPly int64, note st
 		Note:       note,
 		Result:     result,
 	}
+	s.planCacheOrder = append(s.planCacheOrder, id)
 	for len(s.planCache) > maxPlanCacheEntries {
-		for k := range s.planCache {
-			delete(s.planCache, k)
+		if len(s.planCacheOrder) == 0 {
 			break
 		}
+		oldest := s.planCacheOrder[0]
+		s.planCacheOrder = s.planCacheOrder[1:]
+		delete(s.planCache, oldest)
 	}
 	return id
 }
@@ -362,6 +424,61 @@ func (s *ChessCoachSession) evictStalePlanCache() {
 			delete(s.planCache, id)
 		}
 	}
+	filtered := s.planCacheOrder[:0]
+	for _, id := range s.planCacheOrder {
+		if _, ok := s.planCache[id]; ok {
+			filtered = append(filtered, id)
+		}
+	}
+	s.planCacheOrder = filtered
+}
+
+func (s *ChessCoachSession) lookupActivePlanAtPly(ctx context.Context, generation, plyIndex int64) (*plancoach.PlanCoachFacts, error) {
+	var cached *cachedPlanCheck
+	for _, id := range s.planCacheOrder {
+		entry, ok := s.planCache[id]
+		if !ok {
+			continue
+		}
+		if entry.Generation == generation && entry.AnchorPly == plyIndex {
+			dup := entry
+			cached = &dup
+		}
+	}
+	if cached != nil {
+		if cached.CoachFacts != nil {
+			facts := *cached.CoachFacts
+			return &facts, nil
+		}
+		facts, err := plancoach.BuildPlanCoachFacts(ctx, s.analysis, cached.Result, planMovesUCI(cached.Result))
+		if err != nil {
+			return nil, err
+		}
+		return &facts, nil
+	}
+	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
+	var best *coachstore.PlanBranch
+	for i := range s.loaded.Plans {
+		p := &s.loaded.Plans[i]
+		if p.BranchID != branchID || p.PlyIndex != plyIndex {
+			continue
+		}
+		if best == nil || p.CreatedAt > best.CreatedAt || (p.CreatedAt == best.CreatedAt && p.ID > best.ID) {
+			best = p
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	var result plancheck.Result
+	if err := json.Unmarshal([]byte(best.ResultJSON), &result); err != nil {
+		return nil, fmt.Errorf("coachsession: plan result json: %w", err)
+	}
+	facts, err := plancoach.BuildPlanCoachFacts(ctx, s.analysis, result, planMovesUCI(result))
+	if err != nil {
+		return nil, err
+	}
+	return &facts, nil
 }
 
 func planCheckResponse(planID string, anchorPly int64, result plancheck.Result) PlanCheckResponse {

@@ -113,7 +113,7 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 | `GET` | `/api/status` | Full play snapshot |
 | `GET` | `/api/games` | Saved games list |
 | `GET` | `/api/profile` | Learner profile summary + optional runtime fields |
-| `GET` | `/api/pgn` | PGN text export |
+| `GET` | `/api/pgn` | PGN text export (mainline plus saved plan variations and leaf comments, Phase 7) |
 | `POST` | `/api/new_game` | New game (White or Black + level) |
 | `POST` | `/api/model` | Switch coach LLM model |
 | `POST` | `/api/level` | Change active game difficulty preset |
@@ -127,6 +127,7 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 | `POST` | `/api/plan/check` | Deterministic plan verdict (`plan_id`, move-by-move template strings, **Show me** replay frames); does not mutate the live game |
 | `POST` | `/api/plan/coach` | Progressive plan coaching for a cached `plan_id` at `nudge`, `pointer`, or `answer`; session `generation` required |
 | `POST` | `/api/hint` | Socratic hint on the **live** FEN (`level` 1–3) or `reveal_answer` to show the best move; session `generation` required |
+| `POST` | `/api/plan/chat` | Multi-turn plan coaching chat on the live position (`generation`, `fen`, `message`, optional `model`, optional `reveal_answer`); does not mutate the board |
 
 ### Play controls
 
@@ -144,11 +145,11 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 - **Plan** — on your turn, sketch a 1–8 ply line for both sides on a non-destructive planning board (see [Plan mode (Phase 5)](#plan-mode-phase-5)).
 - **Hint** — on the Play footer, request progressive Socratic hints on the live position (see [Plan coaching and Socratic hints (Phase 6)](#plan-coaching-and-socratic-hints-phase-6)); disabled while Plan mode is active.
 
-Past moves across the top support click-to-preview with a “Back to live” control. The coach rail shows plan verdict and plan-coach steps, Socratic hint cards, and merged move-grade commentary — each with plain **fallback** badges when templates are used. Plan-coach and hint cards restore from `status.chat` on resume (distinct from ply-keyed `coaching_cards`).
+Past moves across the top support click-to-preview with a “Back to live” control (and saved-plan indicators from Phase 7; see below). The coach rail shows plan verdict and plan-coach steps, Socratic hint cards, merged move-grade commentary, and beside it a scrollable **plan chat** log — each with plain **fallback** badges when templates are used. Plan-coach and hint cards restore from `status.chat` on resume (distinct from ply-keyed `coaching_cards` and from plan-chat bubbles).
 
-### Header chrome (through Phase 6)
+### Header chrome (through Phase 7)
 
-The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 6 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, **Plan**, and **Hint** on the Play tab. The chat composer is still absent until Phase 7. The Fork popover, Adaptive difficulty pill, and **Review Key Moments** land in later phases.
+The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 7 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, **Plan**, and **Hint** on the Play tab, plus a sticky plan-chat composer in the coach column. The Fork popover, Adaptive difficulty pill, and **Review Key Moments** land in later phases.
 
 ### CSRF on local HTTP
 
@@ -156,7 +157,7 @@ Browsers do not send `Sec-Fetch-Site` over plain `http://127.0.0.1`, so CSRF can
 
 ### Play without an LLM
 
-Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. **Plan mode** works fully offline with no LLM: `POST /api/plan/legal` and `POST /api/plan/check` use deterministic Go + Stockfish templates only. **Plan coaching** (`POST /api/plan/coach`) and **Socratic hints** (`POST /api/hint`) also work offline: each level uses per-level deterministic templates, still verified in Go, with `fallback: true` and `fallback_reason` when the LLM is missing or after verification retry exhaustion. Plan Chat, Lessons, and the other later-phase conversational surfaces are not in the app yet.
+Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. **Plan mode** works fully offline with no LLM: `POST /api/plan/legal` and `POST /api/plan/check` use deterministic Go + Stockfish templates only. **Plan coaching** (`POST /api/plan/coach`), **Socratic hints** (`POST /api/hint`), and **plan chat** (`POST /api/plan/chat`) also work offline: each surface uses deterministic templates, still verified in Go where applicable, with `fallback: true` and `fallback_reason` when the LLM is missing or after verification retry exhaustion. **Lessons** and other Phase 9+ surfaces are not in the app yet.
 
 ## Plan mode (Phase 5)
 
@@ -202,9 +203,47 @@ Neither plan coaching nor hints mutate the mainline game or planning sandbox FEN
 
 Stale `generation`, unknown `plan_id`, invalid level, or completed-game errors match the same patterns as other Play POSTs.
 
+## Plan conversation and saved plan branches (Phase 7)
+
+Phase 7 adds a **side-by-side plan chat** beside the board, **SQLite persistence** for chat and checked plans, and **PGN export** that includes saved plan lines as variations or leaf comments. Go + Stockfish still own every chess fact; chat never commits moves on the live game. There is still **no login**, **no users table**, and **no accounts** — the same single-user local Laravel session backs CSRF on all mutating Play `/api/*` routes, including `POST /api/plan/chat`.
+
+### Plan chat (`POST /api/plan/chat`)
+
+Send messages with the live session `generation`, current `fen`, trimmed `message` (required, max 4000 characters), optional `model`, and optional `reveal_answer` (or use the UI’s explicit **Ask for best move** helper on the next send). The server rejects stale `generation` or a `fen` that does not match the live board (HTTP 400), and rejects chat on completed games (HTTP 409) like other coaching POSTs.
+
+On each accepted turn the server persists a `user` row and then a `coach` row in `chat_messages`, appends them to `status.chat` on the next status refresh, and returns JSON only (not a full status snapshot):
+
+`content`, `fallback`, `fallback_reason`, `attempts`, `allow_answer`.
+
+After a successful POST, the client refreshes status so the scrollable log shows persisted user/coach bubbles, **fallback** badges when `fallback: true`, and any position-change **dividers**. Plan-chat rows are distinct from plan-coach and Socratic hint cards in the rail (those stay structured cards; chat shows `user`, `divider`, and coach replies tagged as plan chat).
+
+Responses are **not streamed** — the server buffers the full reply, runs deterministic verification, then returns JSON. On verification failure the server retries the LLM **once** with errors attached; if both attempts fail, it falls back to a labeled template (`fallback: true`, `fallback_reason`, structured `LogFallback` warning) before anything reaches the UI. The same pattern applies when no LLM is configured or reachable.
+
+**Socratic default:** Unless the player has already unlocked **Answer** for that plan/position, posts `reveal_answer: true`, or uses phrasing that explicitly asks for the best move, the backend withholds the better/best move from the chat LLM prompt and rejects replies that leak it (mirroring Phase 6 nudge/pointer rules). A successful reveal sets `allow_answer: true` on the response.
+
+**Stockfish-checked suggestions in chat:** When the message contains an unambiguous concrete move or 1–8 ply line (SAN or UCI), the server evaluates it on a **copy** of the live board via deterministic `plancheck` + `AnalysisEngine` before calling the LLM. That path **does not** call `POST /api/plan/check`, **does not** append a saved plan to `status.plans`, and **does not** change the live FEN. Illegal moves get a deterministic “not legal here” reply without guessing. **Ambiguous** wording (vague piece references, undifferentiated SAN when two pieces reach the same square, and similar cases) gets a deterministic reply to sketch the idea in **Plan** mode — **no LLM guess**.
+
+Conceptual follow-ups (for example narrating a move you already made) are coached from verified position and active checked-plan facts only, without treating past-tense prose as a new line to check.
+
+**Chat context and dividers:** The LLM prompt includes at most the last **8** user/coach turns for the current `(branch_id, fen)` window. When the real position changes (human move plus engine reply, or **Undo**), the server persists one muted **Position changed — new chat context** divider, clears the in-memory window, and keeps older messages visible above the divider. Load/resume restores the full visible log from SQLite. Level/model switches, resign, or draw with an unchanged FEN clear the active window without writing a divider.
+
+### Saved plan branches
+
+Every successful `POST /api/plan/check` persists a row in `plan_branches` anchored to `(game_id, branch_id, ply_index)` with moves, optional note, full verdict JSON, and `start_fen` set to the **live anchor FEN at that ply** (the clicked ply’s position — not the branch-root start). A game keeps at most **50** saved plans; saving a 51st drops the oldest. **Undo** trims plans (and future chat rows) with `ply_index` beyond the restored length. **New Game** starts a fresh game row; earlier games’ plans remain in SQLite.
+
+On the Top Move Strip, plies with saved plans show an amber marker. Opening a move’s inspect popover lists those plans, **Back to live**, note snippets, readonly verdict, and **Show me** replay starting from the plan’s `start_fen` on the preview layer without mutating the live game.
+
+### PGN export with plan variations
+
+`GET /api/pgn` and Copy/Download PGN include mainline play plus saved plans: mid-game plans attach as standard PGN variations `( ... )` with sanitized `{ ... }` comments for note and verdict; plans anchored at the current leaf (no further real move) record as comments on the leaf node without promoting planned moves into the mainline.
+
+### Phase 7 API notes
+
+`POST /api/plan/chat` — body: `generation`, `fen`, `message`, optional `model`, optional `reveal_answer`. Response: `content`, `fallback`, `fallback_reason`, `attempts`, `allow_answer`. Cross-site POSTs without a valid CSRF token are rejected like other Play mutating routes (`credentials: "same-origin"` and `X-CSRF-TOKEN` from the page meta tag).
+
 ## LLM provider configuration
 
-Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Phase 6 adds non-streaming **plan coaching** and **Socratic hints** (each with Go verification, one retry, then templates). Plan Chat, Lessons, and the rest of the multi-turn conversational UI land in later phases. Play (including Plan, plan coaching, and hints) remains usable offline with no LLM server: missing provider or verification failure yields deterministic templates with `fallback: true` and `fallback_reason` in the JSON payload.
+Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Phase 6 adds non-streaming **plan coaching** and **Socratic hints** (each with Go verification, one retry, then templates). Phase 7 adds non-streaming **plan chat** with the same verification and fallback pattern. **Lessons** and other Phase 9+ conversational surfaces land later. Play (including Plan, plan coaching, hints, and plan chat) remains usable offline with no LLM server: missing provider or verification failure yields deterministic templates with `fallback: true` and `fallback_reason` in the JSON payload.
 
 Copy values into `.env` (see `.env.example`). Supported `LLM_API` values are `ollama`, `openai`, and `anthropic`. Any other value is rejected at configuration load.
 
@@ -314,7 +353,7 @@ LLM_TIMEOUT=180
 
 ## Verification
 
-Phase sign-off (through Phase 6) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+Phase sign-off (through Phase 7) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
 
 ```bash
 go vet ./...

@@ -1,6 +1,7 @@
 import CapturedPieces from '@/components/play/CapturedPieces';
 import ChessBoard from '@/components/play/ChessBoard';
 import CoachFeed from '@/components/play/CoachFeed';
+import CoachChat from '@/components/play/CoachChat';
 import CoachRail from '@/components/play/CoachRail';
 import SocraticHintCard from '@/components/play/SocraticHintCard';
 import EvalBar from '@/components/play/EvalBar';
@@ -12,10 +13,13 @@ import PlayControls from '@/components/play/PlayControls';
 import PlayHeader from '@/components/play/PlayHeader';
 import PromotionPicker from '@/components/play/PromotionPicker';
 import SavedGamesDrawer from '@/components/play/SavedGamesDrawer';
+import MoveInspectPopover from '@/components/play/MoveInspectPopover';
+import { planBranchToCheckResponse } from '@/components/play/SavedPlanCard';
 import TopMoveStrip from '@/components/play/TopMoveStrip';
 import { useBoardShortcuts } from '@/hooks/useBoardShortcuts';
 import { canEnterPlan, usePlanMode } from '@/hooks/usePlanMode';
 import { usePlaySession } from '@/hooks/usePlaySession';
+import { usePlanChat } from '@/hooks/usePlanChat';
 import { useSocraticHint } from '@/hooks/useSocraticHint';
 import { hintEntriesFromChat, planCoachEntriesFromChat } from '@/lib/coachChat';
 import { useShowMeReplay } from '@/hooks/useShowMeReplay';
@@ -23,7 +27,14 @@ import { createAudioCuePlayer } from '@/lib/audioCues';
 import { defaultOrientation, type BoardOrientation } from '@/lib/boardCoords';
 import { materialForView } from '@/lib/playPreview';
 import type { PlayApiClient } from '@/lib/playApi';
-import type { LegalMoveOption, PlanCoachLevel, PlayStatus, SavedGameListItem } from '@/types/play';
+import type {
+    LegalMoveOption,
+    PlanBranch,
+    PlanCoachLevel,
+    PlayStatus,
+    PreviewState,
+    SavedGameListItem,
+} from '@/types/play';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type PlayPageProps = PlayStatus & { api?: PlayApiClient };
@@ -104,6 +115,15 @@ export default function Play(props: PlayPageProps) {
 
     const [planCoachBusy, setPlanCoachBusy] = useState(false);
 
+    const { chatBusy, sendMessage, askBestMove } = usePlanChat({
+        fen: liveState.fen,
+        generation: liveState.generation,
+        model: liveState.model,
+        api,
+        onAfterChat: refreshStatus,
+        onError: (msg) => setError(msg),
+    });
+
     const {
         planMode,
         planResult,
@@ -119,21 +139,18 @@ export default function Play(props: PlayPageProps) {
         getLiveGeneration: () => generationRef.current,
         startFen: liveState.fen,
         onError: (msg) => setError(msg),
+        onAfterCheck: refreshStatus,
     });
 
     const { showMe, startShowMe, cancelShowMe } = useShowMeReplay();
     const skipShowMeCancelRef = useRef(false);
+    const [inspectPly, setInspectPly] = useState<number | null>(null);
+    const [inspectAnchor, setInspectAnchor] = useState<HTMLElement | null>(null);
+    const [inspectPlanId, setInspectPlanId] = useState<string | null>(null);
+    const [savedPlanPreview, setSavedPlanPreview] = useState<PreviewState | null>(null);
     const planningActive = Boolean(planMode?.active);
     const showMeActive = showMe.active;
     const planBusy = Boolean(planMode?.busy);
-
-    useEffect(() => {
-        setOnGenerationChange(() => {
-            invalidatePlan();
-            resetHintProgress();
-        });
-        return () => setOnGenerationChange(null);
-    }, [invalidatePlan, resetHintProgress, setOnGenerationChange]);
 
     useEffect(() => {
         if (!showMeActive) {
@@ -191,7 +208,42 @@ export default function Play(props: PlayPageProps) {
         planningActive && planMode ? planMode.last_move : liveState.last_move;
 
     const showMePreview = showMeActive ? showMe.previewState : null;
-    const historyPreviewActive = historyPreview !== null && !showMeActive && !planningActive;
+    const savedPlanPreviewActive = savedPlanPreview !== null && !showMeActive && !planningActive;
+    const historyPreviewActive =
+        historyPreview !== null && !showMeActive && !planningActive && !savedPlanPreviewActive;
+
+    const activeBranchId = liveState.game.active_branch_id;
+
+    const plansAtInspectPly = useMemo(() => {
+        if (inspectPly === null) {
+            return [];
+        }
+        return liveState.plans.filter(
+            (p) => p.ply_index === inspectPly && p.branch_id === activeBranchId,
+        );
+    }, [activeBranchId, inspectPly, liveState.plans]);
+
+    const closeMoveInspect = useCallback(() => {
+        setInspectPly(null);
+        setInspectAnchor(null);
+        setInspectPlanId(null);
+        setSavedPlanPreview(null);
+    }, []);
+
+    const backToLiveFromInspect = useCallback(() => {
+        clearPreview();
+        cancelShowMe();
+        closeMoveInspect();
+    }, [cancelShowMe, clearPreview, closeMoveInspect]);
+
+    useEffect(() => {
+        setOnGenerationChange(() => {
+            invalidatePlan();
+            resetHintProgress();
+            closeMoveInspect();
+        });
+        return () => setOnGenerationChange(null);
+    }, [closeMoveInspect, invalidatePlan, resetHintProgress, setOnGenerationChange]);
 
     const boardDisabled =
         sessionBusy ||
@@ -222,8 +274,12 @@ export default function Play(props: PlayPageProps) {
         sessionBusy ||
         hintBusy ||
         planCoachBusy ||
+        chatBusy ||
         !gameActive ||
         hintDisabledBase;
+
+    const planChatDisabled =
+        !gameActive || sessionBusy || planningActive || showMeActive || chatBusy;
 
     const handlePlanCoach = useCallback(
         async (level: PlanCoachLevel) => {
@@ -341,11 +397,46 @@ export default function Play(props: PlayPageProps) {
         }
         skipShowMeCancelRef.current = true;
         clearPreview();
+        closeMoveInspect();
         startShowMe(planResult.show_me.plan_frames, planResult.show_me.refutation_frames);
         window.setTimeout(() => {
             skipShowMeCancelRef.current = false;
         }, 0);
-    }, [clearPreview, planResult, startShowMe]);
+    }, [clearPreview, closeMoveInspect, planResult, startShowMe]);
+
+    const reopenSavedPlan = useCallback((plan: PlanBranch) => {
+        const parsed = planBranchToCheckResponse(plan);
+        if (!parsed) {
+            return;
+        }
+        setInspectPlanId(plan.id);
+        setSavedPlanPreview({
+            fen: plan.start_fen,
+            last_move: null,
+            check_square: null,
+            label: `Saved plan · ply ${plan.ply_index}`,
+        });
+    }, []);
+
+    const startSavedPlanShowMe = useCallback(
+        (plan: PlanBranch) => {
+            const parsed = planBranchToCheckResponse(plan);
+            if (!parsed) {
+                return;
+            }
+            skipShowMeCancelRef.current = true;
+            setPreviewPly(null);
+            setSavedPlanPreview(null);
+            startShowMe(parsed.show_me.plan_frames, parsed.show_me.refutation_frames, {
+                anchorFen: plan.start_fen,
+                anchorLabel: `Saved plan · ply ${plan.ply_index}`,
+            });
+            window.setTimeout(() => {
+                skipShowMeCancelRef.current = false;
+            }, 0);
+        },
+        [setPreviewPly, startShowMe],
+    );
 
     const copyPgn = useCallback(async () => {
         const text = await api.getPgn();
@@ -390,6 +481,10 @@ export default function Play(props: PlayPageProps) {
                 clearPreview();
             },
             onEscape: () => {
+                if (inspectPly !== null) {
+                    backToLiveFromInspect();
+                    return;
+                }
                 if (planningActive) {
                     cancelPlan();
                 }
@@ -405,7 +500,31 @@ export default function Play(props: PlayPageProps) {
         true,
     );
 
-    const combinedPreview = showMePreview ?? (historyPreviewActive ? historyPreview : null);
+    useEffect(() => {
+        if (inspectPly === null) {
+            return;
+        }
+        const onPointerDown = (event: PointerEvent) => {
+            const target = event.target;
+            if (!(target instanceof Node)) {
+                return;
+            }
+            if (inspectAnchor?.contains(target)) {
+                return;
+            }
+            if (target instanceof Element && target.closest('[data-testid="move-inspect-popover"]')) {
+                return;
+            }
+            backToLiveFromInspect();
+        };
+        window.addEventListener('pointerdown', onPointerDown, true);
+        return () => window.removeEventListener('pointerdown', onPointerDown, true);
+    }, [backToLiveFromInspect, inspectAnchor, inspectPly]);
+
+    const combinedPreview =
+        showMePreview ??
+        (savedPlanPreviewActive ? savedPlanPreview : null) ??
+        (historyPreviewActive ? historyPreview : null);
 
     return (
         <div className="min-h-screen bg-[var(--play-canvas,#0b1120)] text-slate-100">
@@ -426,12 +545,40 @@ export default function Play(props: PlayPageProps) {
                     history={liveState.history}
                     activePly={previewPly ?? livePly}
                     livePly={livePly}
-                    onSelectPly={(ply) => {
+                    activeBranchId={activeBranchId}
+                    plans={liveState.plans}
+                    onSelectPly={(ply, anchor) => {
                         if (!planningActive && !showMeActive) {
                             setPreviewPly(ply);
+                            setInspectPly(ply);
+                            setInspectAnchor(anchor);
+                            setInspectPlanId(null);
+                            setSavedPlanPreview(null);
                         }
                     }}
-                    onBackToLive={clearPreview}
+                    onBackToLive={() => {
+                        clearPreview();
+                        closeMoveInspect();
+                    }}
+                />
+                <MoveInspectPopover
+                    open={inspectPly !== null && plansAtInspectPly.length > 0}
+                    anchorEl={inspectAnchor}
+                    ply={inspectPly ?? 0}
+                    plans={plansAtInspectPly}
+                    selectedPlanId={inspectPlanId}
+                    onSelectPlan={(planId) => {
+                        const plan = plansAtInspectPly.find((p) => p.id === planId);
+                        if (plan) {
+                            reopenSavedPlan(plan);
+                        }
+                    }}
+                    onShowMe={(plan) => startSavedPlanShowMe(plan)}
+                    onBackToList={() => {
+                        setInspectPlanId(null);
+                        setSavedPlanPreview(null);
+                    }}
+                    onBackToLive={backToLiveFromInspect}
                 />
             </div>
 
@@ -448,6 +595,15 @@ export default function Play(props: PlayPageProps) {
                             stopReason={planMode?.stopReason ?? null}
                             termination={planMode?.termination}
                         />
+                    ) : null}
+                    {savedPlanPreview?.label && savedPlanPreviewActive ? (
+                        <p
+                            className="text-center text-xs text-amber-300"
+                            data-testid="saved-plan-preview-pill"
+                            data-preview-fen={savedPlanPreview.fen}
+                        >
+                            {savedPlanPreview.label} — Back to live
+                        </p>
                     ) : null}
                     {historyPreview?.label && historyPreviewActive ? (
                         <p className="text-center text-xs text-sky-300" data-testid="preview-pill">
@@ -505,59 +661,86 @@ export default function Play(props: PlayPageProps) {
                     />
                 </section>
 
-                <section aria-label="Coach rail" className="min-h-[320px]" data-testid="coach-rail">
-                    {planResult ? (
-                        <PlanVerdictCard
-                            result={planResult}
-                            coachSteps={planCoachSteps}
-                            coachBusy={planCoachBusy}
-                            onShowMe={() => startShowMeReplay()}
-                            onCoachLevel={(level) => void handlePlanCoach(level)}
-                        />
-                    ) : null}
-                    <CoachRail
-                        chat={liveState.chat}
-                        excludePlanId={planResult?.plan_id}
-                        socraticActions={
-                            gameActive && !planningActive
-                                ? {
-                                      hintDisabled: hintControlDisabled,
-                                      revealDisabled:
-                                          sessionBusy || hintBusy || planCoachBusy || answerRevealed,
-                                      onRequestHint: () => void requestHint(),
-                                      onRevealAnswer: () => void revealAnswer(),
-                                  }
-                                : undefined
-                        }
-                    />
-                    {hintEntries.length === 0 && gameActive && !planningActive ? (
-                        <SocraticHintCard
-                            entry={{
-                                source: 'live',
-                                id: 'hint-shell',
-                                level: hintLevel,
-                                reveal: false,
-                                content:
-                                    hintLevel === 0
-                                        ? 'Ask for a Socratic hint about this position.'
-                                        : '',
-                                fallback: false,
-                                fallback_reason: '',
-                            }}
-                            showActions
-                            hintDisabled={hintControlDisabled}
-                            revealDisabled={
-                                sessionBusy ||
-                                hintBusy ||
-                                planCoachBusy ||
-                                answerRevealed ||
-                                hintLevel === 0
+                <section
+                    aria-label="Coach rail"
+                    className="flex min-h-[320px] max-h-[min(720px,calc(100vh-10rem))] flex-col"
+                    data-testid="coach-rail"
+                >
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                        {planResult ? (
+                            <PlanVerdictCard
+                                result={planResult}
+                                coachSteps={planCoachSteps}
+                                coachBusy={planCoachBusy}
+                                onShowMe={() => startShowMeReplay()}
+                                onCoachLevel={(level) => void handlePlanCoach(level)}
+                            />
+                        ) : null}
+                        <CoachRail
+                            chat={liveState.chat}
+                            excludePlanId={planResult?.plan_id}
+                            socraticActions={
+                                gameActive && !planningActive
+                                    ? {
+                                          hintDisabled: hintControlDisabled,
+                                          revealDisabled:
+                                              sessionBusy ||
+                                              hintBusy ||
+                                              planCoachBusy ||
+                                              chatBusy ||
+                                              answerRevealed,
+                                          onRequestHint: () => void requestHint(),
+                                          onRevealAnswer: () => void revealAnswer(),
+                                      }
+                                    : undefined
                             }
-                            onRequestHint={() => void requestHint()}
-                            onRevealAnswer={() => void revealAnswer()}
                         />
-                    ) : null}
-                    <CoachFeed cards={liveState.coaching_cards} />
+                        {hintEntries.length === 0 && gameActive && !planningActive ? (
+                            <SocraticHintCard
+                                entry={{
+                                    source: 'live',
+                                    id: 'hint-shell',
+                                    level: hintLevel,
+                                    reveal: false,
+                                    content:
+                                        hintLevel === 0
+                                            ? 'Ask for a Socratic hint about this position.'
+                                            : '',
+                                    fallback: false,
+                                    fallback_reason: '',
+                                }}
+                                showActions
+                                hintDisabled={hintControlDisabled}
+                                revealDisabled={
+                                    sessionBusy ||
+                                    hintBusy ||
+                                    planCoachBusy ||
+                                    chatBusy ||
+                                    answerRevealed ||
+                                    hintLevel === 0
+                                }
+                                onRequestHint={() => void requestHint()}
+                                onRevealAnswer={() => void revealAnswer()}
+                            />
+                        ) : null}
+                        <CoachFeed cards={liveState.coaching_cards} />
+                        <CoachChat
+                            chat={liveState.chat}
+                            busy={chatBusy}
+                            disabled={planChatDisabled}
+                            logOnly
+                            onSend={sendMessage}
+                            onAskBestMove={askBestMove}
+                        />
+                    </div>
+                    <CoachChat
+                        chat={liveState.chat}
+                        busy={chatBusy}
+                        disabled={planChatDisabled}
+                        composerOnly
+                        onSend={sendMessage}
+                        onAskBestMove={askBestMove}
+                    />
                 </section>
             </div>
 

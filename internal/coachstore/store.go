@@ -31,10 +31,14 @@ type CoachStore interface {
 
 	SavePlanBranch(ctx context.Context, plan *PlanBranch) error
 	ListPlanBranches(ctx context.Context, gameID string, branchID *string) ([]PlanBranch, error)
+	DeletePlanBranchesAfterPly(ctx context.Context, gameID, branchID string, ply int64) error
+	EnforceMaxPlansPerGame(ctx context.Context, gameID string, max int) error
 
 	AppendChatMessage(ctx context.Context, msg *ChatMessage) error
 	ListChatMessages(ctx context.Context, gameID string) ([]ChatMessage, error)
+	GameHasPersistedCoachContent(ctx context.Context, gameID string) (bool, error)
 	DeleteChatMessagesAfterPly(ctx context.Context, gameID string, ply int64) error
+	DeleteChatMessageByID(ctx context.Context, id int64) error
 
 	RecordCoachingMetric(ctx context.Context, metric *CoachingMetric) error
 	ListCoachingMetrics(ctx context.Context, gameID string, kind *string) ([]CoachingMetric, error)

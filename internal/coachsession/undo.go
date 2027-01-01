@@ -68,7 +68,11 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 
 	gameID := s.loaded.Game.ID
 	newLength := int64(newLen)
+	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
 	if err := s.store.DeleteChatMessagesAfterPly(ctx, gameID, newLength); err != nil {
+		return Status{}, err
+	}
+	if err := s.store.DeletePlanBranchesAfterPly(ctx, gameID, branchID, newLength); err != nil {
 		return Status{}, err
 	}
 	if err := s.store.DeleteCoachingMetricsAfterPly(ctx, gameID, newLength); err != nil {
@@ -83,6 +87,14 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 	}
 	s.loaded.Chat = filteredChat
 
+	filteredPlans := s.loaded.Plans[:0]
+	for _, p := range s.loaded.Plans {
+		if p.BranchID != branchID || p.PlyIndex <= newLength {
+			filteredPlans = append(filteredPlans, p)
+		}
+	}
+	s.loaded.Plans = filteredPlans
+
 	filteredMetrics := s.metrics[:0]
 	for _, m := range s.metrics {
 		if m.Ply == nil || *m.Ply <= newLength {
@@ -95,5 +107,8 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	if err := s.persistPositionDivider(ctx); err != nil {
+		return Status{}, err
+	}
 	return s.statusSnapshot(ctx)
 }

@@ -175,7 +175,10 @@ func TestUndoTrimsChatAndMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list chat: %v", err)
 	}
-	if len(msgs) != 0 {
+	for _, msg := range msgs {
+		if msg.Role == "divider" && msg.Content == "Position changed — new chat context" {
+			continue
+		}
 		t.Fatalf("chat rows remain: %+v", msgs)
 	}
 	kind := coachstore.MetricKindMoveGrade
