@@ -77,12 +77,15 @@ func TestSocraticOpenForkDropsUnmentionedLegalSeed(t *testing.T) {
 
 func TestSocraticOpenForkAllowsUserMentionedNa5OrBd3(t *testing.T) {
 	t.Parallel()
-	pos, _ := chess.ParseFEN(pos2FEN)
 	playerText := `I'm torn between trying Na5 or Bd3`
 	for _, seed := range []string{"Na5", "Bd3"} {
 		seed := seed
 		t.Run(seed, func(t *testing.T) {
 			t.Parallel()
+			pos, err := chess.ParseFEN(pos2FEN)
+			if err != nil {
+				t.Fatal(err)
+			}
 			action := coachuitools.OpenForkAction{
 				Type:      coachuitools.TypeOpenFork,
 				Label:     "Try " + seed,
