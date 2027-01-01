@@ -20,3 +20,19 @@ func TestPlayWordBoundaryDoesNotMatchPlayed(t *testing.T) {
 		t.Fatal("past-tense narrative must not trigger play intent")
 	}
 }
+
+func TestExplicitMoveOnlyMessage(t *testing.T) {
+	if !isExplicitMoveOnlyMessage("Nf3, Nf6, Ng1") {
+		t.Fatal("comma-separated SAN list should count as explicit moves")
+	}
+	for _, text := range []string{
+		"their knight on f6 is strong",
+		"c6 looks solid",
+		"e4 is a common opening",
+		"why did that break?",
+	} {
+		if isExplicitMoveOnlyMessage(text) {
+			t.Fatalf("isExplicitMoveOnlyMessage(%q) = true, want false", text)
+		}
+	}
+}
