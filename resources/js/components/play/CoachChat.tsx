@@ -1,5 +1,7 @@
+import CoachVisualControls from '@/components/play/CoachVisualControls';
 import FallbackBadge from '@/components/play/FallbackBadge';
 import { planChatEntriesFromChat } from '@/lib/coachChat';
+import type { OpenForkAction, ShowLineAction } from '@/types/play';
 import type { ChatMessage } from '@/types/play';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -9,13 +11,21 @@ export type CoachChatProps = {
     disabled?: boolean;
     onSend: (message: string) => void | Promise<void>;
     onAskBestMove: () => void | Promise<void>;
+    onReplayLine?: (action: ShowLineAction) => void;
+    onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
+    onOpenFork?: (action: OpenForkAction) => void;
     /** When true, render only the scrollable message log (composer rendered separately). */
     logOnly?: boolean;
     /** When true, render only the sticky composer (log rendered in the scroll region above). */
     composerOnly?: boolean;
 };
 
-function CoachChatLog({ chat }: { chat: ChatMessage[] }) {
+function CoachChatLog({
+    chat,
+    onReplayLine,
+    onLineStep,
+    onOpenFork,
+}: Pick<CoachChatProps, 'chat' | 'onReplayLine' | 'onLineStep' | 'onOpenFork'>) {
     const entries = planChatEntriesFromChat(chat);
     const endRef = useRef<HTMLDivElement>(null);
 
@@ -67,6 +77,12 @@ function CoachChatLog({ chat }: { chat: ChatMessage[] }) {
                             <FallbackBadge fallback={entry.fallback} reason={entry.fallback_reason} />
                         </header>
                         <p>{entry.content}</p>
+                        <CoachVisualControls
+                            actions={entry.visual_actions}
+                            onReplayLine={onReplayLine}
+                            onLineStep={onLineStep}
+                            onOpenFork={onOpenFork}
+                        />
                     </article>
                 );
             })}
@@ -145,11 +161,21 @@ export default function CoachChat({
     disabled,
     onSend,
     onAskBestMove,
+    onReplayLine,
+    onLineStep,
+    onOpenFork,
     logOnly,
     composerOnly,
 }: CoachChatProps) {
     if (logOnly) {
-        return <CoachChatLog chat={chat} />;
+        return (
+            <CoachChatLog
+                chat={chat}
+                onReplayLine={onReplayLine}
+                onLineStep={onLineStep}
+                onOpenFork={onOpenFork}
+            />
+        );
     }
     if (composerOnly) {
         return (
@@ -165,7 +191,12 @@ export default function CoachChat({
     return (
         <div data-testid="coach-chat" className="flex min-h-0 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto">
-                <CoachChatLog chat={chat} />
+                <CoachChatLog
+                    chat={chat}
+                    onReplayLine={onReplayLine}
+                    onLineStep={onLineStep}
+                    onOpenFork={onOpenFork}
+                />
             </div>
             <CoachChatComposer
                 busy={busy}

@@ -181,6 +181,47 @@ export type PlanPlyResult = {
 
 export type PlanCoachLevel = 'nudge' | 'pointer' | 'answer';
 
+export type CoachArrowRole = 'threat' | 'idea';
+
+export type CoachHighlightRole = 'threat' | 'focus' | 'vulnerable';
+
+export type HighlightSquaresAction = {
+    type: 'highlight_squares';
+    squares: string[];
+    role?: CoachHighlightRole;
+};
+
+export type CoachArrow = {
+    from: string;
+    to: string;
+    role?: CoachArrowRole;
+};
+
+export type DrawArrowsAction = {
+    type: 'draw_arrows';
+    arrows: CoachArrow[];
+};
+
+export type ShowLineAction = {
+    type: 'show_line';
+    moves: string[];
+    label?: string;
+    frames: ReplayFrame[];
+};
+
+export type OpenForkAction = {
+    type: 'open_fork';
+    label: string;
+    seed_moves?: string[];
+    seed_uci?: string[];
+};
+
+export type UiAction =
+    | HighlightSquaresAction
+    | DrawArrowsAction
+    | ShowLineAction
+    | OpenForkAction;
+
 export type PlanCoachResponse = {
     plan_id: string;
     level: PlanCoachLevel;
@@ -189,6 +230,7 @@ export type PlanCoachResponse = {
     fallback_reason: string;
     attempts: number;
     allow_answer: boolean;
+    ui_actions?: UiAction[];
 };
 
 export type HintResponse = {
@@ -202,6 +244,7 @@ export type HintResponse = {
     max_level?: number;
     best_san?: string;
     best_uci?: string;
+    ui_actions?: UiAction[];
 };
 
 export type PlanCoachUIAction = {
@@ -226,6 +269,7 @@ export type PlanChatResponse = {
     fallback_reason: string;
     attempts: number;
     allow_answer: boolean;
+    ui_actions?: UiAction[];
 };
 
 export type CoachChatEntry = {
@@ -234,6 +278,7 @@ export type CoachChatEntry = {
     content: string;
     fallback: boolean;
     fallback_reason: string;
+    visual_actions?: UiAction[];
 };
 
 export type CoachRailPlanCoachEntry = {
@@ -244,6 +289,7 @@ export type CoachRailPlanCoachEntry = {
     content: string;
     fallback: boolean;
     fallback_reason: string;
+    visual_actions?: UiAction[];
     created_at?: string;
 };
 
@@ -257,6 +303,7 @@ export type CoachRailHintEntry = {
     fallback_reason: string;
     best_san?: string;
     best_uci?: string;
+    visual_actions?: UiAction[];
     created_at?: string;
 };
 

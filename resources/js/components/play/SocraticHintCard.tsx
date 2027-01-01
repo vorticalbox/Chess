@@ -1,5 +1,6 @@
+import CoachVisualControls from '@/components/play/CoachVisualControls';
 import FallbackBadge from '@/components/play/FallbackBadge';
-import type { CoachRailHintEntry } from '@/types/play';
+import type { CoachRailHintEntry, OpenForkAction, ShowLineAction } from '@/types/play';
 
 export type SocraticHintCardProps = {
     entry: CoachRailHintEntry;
@@ -8,6 +9,9 @@ export type SocraticHintCardProps = {
     revealDisabled?: boolean;
     onRequestHint?: () => void;
     onRevealAnswer?: () => void;
+    onReplayLine?: (action: ShowLineAction) => void;
+    onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
+    onOpenFork?: (action: OpenForkAction) => void;
 };
 
 export default function SocraticHintCard({
@@ -17,6 +21,9 @@ export default function SocraticHintCard({
     revealDisabled,
     onRequestHint,
     onRevealAnswer,
+    onReplayLine,
+    onLineStep,
+    onOpenFork,
 }: SocraticHintCardProps) {
     const title = entry.reveal ? 'Answer' : `Hint level ${entry.level}`;
 
@@ -31,6 +38,12 @@ export default function SocraticHintCard({
                 <FallbackBadge fallback={entry.fallback} reason={entry.fallback_reason} />
             </header>
             <p className="text-sm leading-relaxed text-slate-200">{entry.content}</p>
+            <CoachVisualControls
+                actions={entry.visual_actions}
+                onReplayLine={onReplayLine}
+                onLineStep={onLineStep}
+                onOpenFork={onOpenFork}
+            />
             {showActions ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                     <button

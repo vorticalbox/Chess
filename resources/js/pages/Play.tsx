@@ -23,6 +23,7 @@ import { usePlaySession } from '@/hooks/usePlaySession';
 import { usePlanChat } from '@/hooks/usePlanChat';
 import { useSocraticHint } from '@/hooks/useSocraticHint';
 import { hintEntriesFromChat, planCoachEntriesFromChat } from '@/lib/coachChat';
+import { useCoachVisualActions } from '@/hooks/useCoachVisualActions';
 import { useShowMeReplay } from '@/hooks/useShowMeReplay';
 import { createAudioCuePlayer } from '@/lib/audioCues';
 import { defaultOrientation, type BoardOrientation } from '@/lib/boardCoords';
@@ -34,8 +35,11 @@ import type {
     PlanBranch,
     PlanCoachLevel,
     PlayStatus,
+    OpenForkAction,
     PreviewState,
     SavedGameListItem,
+    ShowLineAction,
+    UiAction,
 } from '@/types/play';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -98,6 +102,26 @@ export default function Play(props: PlayPageProps) {
         refreshStatus,
     } = usePlaySession({ initial, api: apiOverride });
 
+    const { boardMarks, clearMarks, applyImmediateFromActions } = useCoachVisualActions();
+    const { showMe, startShowMe, startCoachShowLine, showCoachLineFrame, cancelShowMe } =
+        useShowMeReplay();
+    const skipShowMeCancelRef = useRef(false);
+
+    const handleCoachUiActions = useCallback(
+        (actions?: UiAction[]) => {
+            clearMarks();
+            const showLine = applyImmediateFromActions(actions);
+            if (showLine?.frames?.length) {
+                skipShowMeCancelRef.current = true;
+                startCoachShowLine(showLine.frames, showLine.label);
+                window.setTimeout(() => {
+                    skipShowMeCancelRef.current = false;
+                }, 0);
+            }
+        },
+        [applyImmediateFromActions, clearMarks, startCoachShowLine],
+    );
+
     const {
         hintLevel,
         answerRevealed,
@@ -112,6 +136,7 @@ export default function Play(props: PlayPageProps) {
         model: liveState.model,
         api,
         onAfterHint: refreshStatus,
+        onHintResponse: (response) => handleCoachUiActions(response.ui_actions),
         onError: (msg) => setError(msg),
     });
 
@@ -123,6 +148,7 @@ export default function Play(props: PlayPageProps) {
         model: liveState.model,
         api,
         onAfterChat: refreshStatus,
+        onChatResponse: (response) => handleCoachUiActions(response.ui_actions),
         onError: (msg) => setError(msg),
     });
 
@@ -144,8 +170,6 @@ export default function Play(props: PlayPageProps) {
         onAfterCheck: refreshStatus,
     });
 
-    const { showMe, startShowMe, cancelShowMe } = useShowMeReplay();
-    const skipShowMeCancelRef = useRef(false);
     const [inspectPly, setInspectPly] = useState<number | null>(null);
     const [inspectAnchor, setInspectAnchor] = useState<HTMLElement | null>(null);
     const [inspectParentBranchId, setInspectParentBranchId] = useState('main');
@@ -166,6 +190,9 @@ export default function Play(props: PlayPageProps) {
             }
             const target = event.target;
             if (target instanceof Element && target.closest('[data-testid="plan-show-me"]')) {
+                return;
+            }
+            if (target instanceof Element && target.closest('[data-testid="coach-visual-controls"]')) {
                 return;
             }
             cancelShowMe();
@@ -244,6 +271,8 @@ export default function Play(props: PlayPageProps) {
         async (call: (generation: number) => Promise<PlayStatus>) => {
             setForkBusy(true);
             setError(null);
+            cancelShowMe();
+            clearMarks();
             const atRequest = generationRef.current;
             try {
                 const status = await call(atRequest);
@@ -261,7 +290,50 @@ export default function Play(props: PlayPageProps) {
                 setForkBusy(false);
             }
         },
-        [clearPreview, closeMoveInspect, refreshStatus, setError],
+        [cancelShowMe, clearMarks, clearPreview, closeMoveInspect, refreshStatus, setError],
+    );
+
+    const handleCoachReplayLine = useCallback(
+        (action: ShowLineAction) => {
+            skipShowMeCancelRef.current = true;
+            clearPreview();
+            closeMoveInspect();
+            startCoachShowLine(action.frames, action.label);
+            window.setTimeout(() => {
+                skipShowMeCancelRef.current = false;
+            }, 0);
+        },
+        [clearPreview, closeMoveInspect, startCoachShowLine],
+    );
+
+    const handleCoachLineStep = useCallback(
+        (action: ShowLineAction, frameIndex: number) => {
+            const frame = action.frames[frameIndex];
+            if (!frame) {
+                return;
+            }
+            skipShowMeCancelRef.current = true;
+            showCoachLineFrame(frame, action.label);
+            window.setTimeout(() => {
+                skipShowMeCancelRef.current = false;
+            }, 0);
+        },
+        [showCoachLineFrame],
+    );
+
+    const handleCoachOpenFork = useCallback(
+        (action: OpenForkAction) => {
+            void runBranchMutation((generation) =>
+                api.postBranchFork(
+                    generation,
+                    liveState.game.active_branch_id,
+                    livePly,
+                    action.label,
+                    action.seed_moves,
+                ),
+            );
+        },
+        [api, livePly, liveState.game.active_branch_id, runBranchMutation],
     );
 
     const backToLiveFromInspect = useCallback(() => {
@@ -275,9 +347,18 @@ export default function Play(props: PlayPageProps) {
             invalidatePlan();
             resetHintProgress();
             closeMoveInspect();
+            clearMarks();
+            cancelShowMe();
         });
         return () => setOnGenerationChange(null);
-    }, [closeMoveInspect, invalidatePlan, resetHintProgress, setOnGenerationChange]);
+    }, [
+        cancelShowMe,
+        clearMarks,
+        closeMoveInspect,
+        invalidatePlan,
+        resetHintProgress,
+        setOnGenerationChange,
+    ]);
 
     const boardDisabled =
         sessionBusy ||
@@ -298,8 +379,7 @@ export default function Play(props: PlayPageProps) {
         !forkBusy &&
         !planBusy &&
         previewPly === null &&
-        !planningActive &&
-        !showMeActive;
+        !planningActive;
 
     const hintEntries = useMemo(() => hintEntriesFromChat(liveState.chat), [liveState.chat]);
 
@@ -336,12 +416,13 @@ export default function Play(props: PlayPageProps) {
             setPlanCoachBusy(true);
             setError(null);
             try {
-                await api.postPlanCoach(
+                const response = await api.postPlanCoach(
                     generationRef.current,
                     planResult.plan_id,
                     level,
                     liveState.model,
                 );
+                handleCoachUiActions(response.ui_actions);
                 await refreshStatus();
             } catch (err) {
                 setError(err instanceof Error ? err.message : 'Plan coaching failed');
@@ -349,7 +430,7 @@ export default function Play(props: PlayPageProps) {
                 setPlanCoachBusy(false);
             }
         },
-        [api, liveState.model, planCoachBusy, planResult, refreshStatus, setError],
+        [api, handleCoachUiActions, liveState.model, planCoachBusy, planResult, refreshStatus, setError],
     );
 
     const orientation: BoardOrientation = useMemo(() => {
@@ -384,12 +465,14 @@ export default function Play(props: PlayPageProps) {
     const handleLiveMove = useCallback(
         (uci: string) => {
             setPromotion(null);
+            clearMarks();
+            cancelShowMe();
             submitMove(uci);
             if (!audioMuted) {
                 audioRef.current.play('move');
             }
         },
-        [audioMuted, submitMove],
+        [audioMuted, cancelShowMe, clearMarks, submitMove],
     );
 
     const handleBoardMove = useCallback(
@@ -426,16 +509,18 @@ export default function Play(props: PlayPageProps) {
     const handleEnterPlan = useCallback(() => {
         clearPreview();
         cancelShowMe();
+        clearMarks();
         enterPlan();
-    }, [cancelShowMe, clearPreview, enterPlan]);
+    }, [cancelShowMe, clearMarks, clearPreview, enterPlan]);
 
     const wrapLiveMutation = useCallback(
         (fn: () => void) => {
             invalidatePlan();
             cancelShowMe();
+            clearMarks();
             fn();
         },
-        [cancelShowMe, invalidatePlan],
+        [cancelShowMe, clearMarks, invalidatePlan],
     );
 
     const startShowMeReplay = useCallback(() => {
@@ -692,6 +777,19 @@ export default function Play(props: PlayPageProps) {
                         </p>
                     ) : null}
                     <CapturedPieces material={displayMaterial} humanColor={liveState.human_color} side="opponent" />
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                            type="button"
+                            data-testid="clear-marks"
+                            className="rounded border border-slate-600 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                            disabled={
+                                boardMarks.highlights.length === 0 && boardMarks.arrows.length === 0
+                            }
+                            onClick={() => clearMarks()}
+                        >
+                            Clear marks
+                        </button>
+                    </div>
                     <div className="flex items-stretch justify-center gap-3">
                         <EvalBar boardEval={liveState.board_eval} visible={evalVisible} />
                         <ChessBoard
@@ -702,8 +800,15 @@ export default function Play(props: PlayPageProps) {
                             check_square={boardCheck}
                             last_move={boardLastMove}
                             previewState={combinedPreview}
+                            annotationHighlights={boardMarks.highlights}
+                            annotationArrows={boardMarks.arrows}
                             disabled={boardDisabled}
                             size={520}
+                            onBoardInteraction={() => {
+                                if (showMeActive) {
+                                    cancelShowMe();
+                                }
+                            }}
                             onMove={handleBoardMove}
                             onPromotionRequired={(from, to, options) =>
                                 setPromotion({ from, to, options, planMode: planningActive })
@@ -755,11 +860,17 @@ export default function Play(props: PlayPageProps) {
                                 coachBusy={planCoachBusy}
                                 onShowMe={() => startShowMeReplay()}
                                 onCoachLevel={(level) => void handlePlanCoach(level)}
+                                onReplayLine={handleCoachReplayLine}
+                                onLineStep={handleCoachLineStep}
+                                onOpenFork={handleCoachOpenFork}
                             />
                         ) : null}
                         <CoachRail
                             chat={liveState.chat}
                             excludePlanId={planResult?.plan_id}
+                            onReplayLine={handleCoachReplayLine}
+                            onLineStep={handleCoachLineStep}
+                            onOpenFork={handleCoachOpenFork}
                             socraticActions={
                                 gameActive && !planningActive
                                     ? {
@@ -802,6 +913,9 @@ export default function Play(props: PlayPageProps) {
                                 }
                                 onRequestHint={() => void requestHint()}
                                 onRevealAnswer={() => void revealAnswer()}
+                                onReplayLine={handleCoachReplayLine}
+                                onLineStep={handleCoachLineStep}
+                                onOpenFork={handleCoachOpenFork}
                             />
                         ) : null}
                         <CoachFeed cards={liveState.coaching_cards} />
@@ -812,6 +926,9 @@ export default function Play(props: PlayPageProps) {
                             logOnly
                             onSend={sendMessage}
                             onAskBestMove={askBestMove}
+                            onReplayLine={handleCoachReplayLine}
+                            onLineStep={handleCoachLineStep}
+                            onOpenFork={handleCoachOpenFork}
                         />
                     </div>
                     <CoachChat
@@ -821,6 +938,9 @@ export default function Play(props: PlayPageProps) {
                         composerOnly
                         onSend={sendMessage}
                         onAskBestMove={askBestMove}
+                        onReplayLine={handleCoachReplayLine}
+                        onLineStep={handleCoachLineStep}
+                        onOpenFork={handleCoachOpenFork}
                     />
                 </section>
             </div>
