@@ -288,6 +288,47 @@ func TestPlanCoachOfflineNg4FallbackVisuals(t *testing.T) {
 	assertNg4ThreatUIActions(t, res.UIActions)
 }
 
+func TestPlanCoachOpenForkSeedFromSavedPlanWithoutChat(t *testing.T) {
+	client := newPlayClient(t)
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		return coachllm.ChatResponse{
+			Content: "Try exploring your plan on a fork.",
+			ToolCalls: []coachllm.ToolCall{{
+				Name:      "open_fork",
+				Arguments: []byte(`{"label":"Try e4","seed_moves":["e4"]}`),
+			}},
+		}, nil
+	}
+	swapCoachLLM(t, client, llm)
+	st := getStatus(t, client)
+	if st.AllowAnswer {
+		t.Fatal("precondition: allow_answer must be false")
+	}
+	check := postPlanCheck(t, client, st.Generation, []string{"e2e4"}, "")
+	res := postPlanCoach(t, client, st.Generation, check.PlanID, "nudge")
+	if res.AllowAnswer {
+		t.Fatal("nudge must not set allow_answer")
+	}
+	raw, err := json.Marshal(res.UIActions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded []map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	var haveOpenFork bool
+	for _, a := range decoded {
+		if a["type"] == coachuitools.TypeOpenFork {
+			haveOpenFork = true
+		}
+	}
+	if !haveOpenFork {
+		t.Fatalf("expected open_fork for saved-plan e4 seed without chat mention, got %s", string(raw))
+	}
+}
+
 func TestPlanCoachResponseIncludesUIActionsWithTools(t *testing.T) {
 	client := newPlayClient(t)
 	llm := coachllm.NewFakeCoachLLM()
