@@ -738,6 +738,137 @@ func TestSessionExportPGNNestedForksAndPlan(t *testing.T) {
 	}
 }
 
+func TestForkUndoPreservesMainlineChatAndMetrics(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "e7e5", "b8c6", "a7a6", "g8f6", "f8e7")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := playItalianToEightPly(t, s)
+	gameID := s.loaded.Game.ID
+	if _, err := s.MoveCoach(context.Background(), gen, 7); err != nil {
+		t.Fatalf("mainline coach ply 7: %v", err)
+	}
+	st, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 8, "try b3", nil)
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	res, err := s.PlayMove(context.Background(), st.Generation, "b2b3")
+	if err != nil {
+		t.Fatalf("fork move: %v", err)
+	}
+	if _, err := s.Undo(context.Background(), res.Status.Generation); err != nil {
+		t.Fatalf("fork undo: %v", err)
+	}
+	stMain, err := s.SwitchBranch(context.Background(), s.Generation(), coachstore.MainBranchID)
+	if err != nil {
+		t.Fatalf("switch main: %v", err)
+	}
+	if len(stMain.History)-1 != 8 {
+		t.Fatalf("mainline history end ply=%d want 8", len(stMain.History)-1)
+	}
+
+	msgs, err := store.ListChatMessages(context.Background(), gameID)
+	if err != nil {
+		t.Fatalf("list chat: %v", err)
+	}
+	var mainPly7 int
+	for _, msg := range msgs {
+		if msg.BranchID == coachstore.MainBranchID && msg.PlyIndex == 7 && msg.Role == "coach" {
+			mainPly7++
+		}
+	}
+	if mainPly7 == 0 {
+		t.Fatalf("mainline ply 7 coach missing after fork undo: %+v", msgs)
+	}
+
+	kind := coachstore.MetricKindMoveGrade
+	metrics, err := store.ListCoachingMetrics(context.Background(), gameID, &kind)
+	if err != nil {
+		t.Fatalf("list metrics: %v", err)
+	}
+	var mainGrade7 bool
+	for _, m := range metrics {
+		if m.BranchID == coachstore.MainBranchID && m.Ply != nil && *m.Ply == 7 {
+			mainGrade7 = true
+		}
+	}
+	if !mainGrade7 {
+		t.Fatalf("mainline ply 7 grade missing after fork undo: %+v", metrics)
+	}
+}
+
+func TestForkGradeDoesNotOverwriteMainlineCard(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := playItalianToEightPly(t, s)
+	_, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 4, "Bc4", []string{"f1c4"})
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	stMain, err := s.SwitchBranch(context.Background(), s.Generation(), coachstore.MainBranchID)
+	if err != nil {
+		t.Fatalf("switch main: %v", err)
+	}
+	var ply5SAN string
+	for _, c := range stMain.CoachingCards {
+		if c.PlyIndex == 5 {
+			ply5SAN = c.PlayedSAN
+			break
+		}
+	}
+	if ply5SAN != "Bb5" {
+		t.Fatalf("mainline ply 5 card SAN=%q want Bb5", ply5SAN)
+	}
+}
+
+func TestMoveCoachMainlineAfterForkPlay(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	gen := playItalianToEightPly(t, s)
+	_, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 4, "Bc4", []string{"f1c4"})
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	stMain, err := s.SwitchBranch(context.Background(), s.Generation(), coachstore.MainBranchID)
+	if err != nil {
+		t.Fatalf("switch main: %v", err)
+	}
+	card, err := s.MoveCoach(context.Background(), stMain.Generation, 5)
+	if err != nil {
+		t.Fatalf("MoveCoach mainline ply 5: %v", err)
+	}
+	if card.PlayedSAN != "Bb5" {
+		t.Fatalf("coach card SAN=%q want Bb5", card.PlayedSAN)
+	}
+}
+
+func TestMoveCoachOnForkPly(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "e7e5", "b8c6", "a7a6", "g8f6")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := playItalianToEightPly(t, s)
+	st, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 4, "Bc4", nil)
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	res, err := s.PlayMove(context.Background(), st.Generation, "f1c4")
+	if err != nil {
+		t.Fatalf("fork human move: %v", err)
+	}
+	card, err := s.MoveCoach(context.Background(), res.Status.Generation, 5)
+	if err != nil {
+		t.Fatalf("MoveCoach fork ply 5: %v", err)
+	}
+	if card.PlayedSAN != "Bc4" {
+		t.Fatalf("fork coach card SAN=%q want Bc4", card.PlayedSAN)
+	}
+}
+
 func TestUndoForkBoundary(t *testing.T) {
 	store := openTestCoachStore(t)
 	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "e7e5", "b8c6", "a7a6", "g8f6")

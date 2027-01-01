@@ -373,8 +373,10 @@ func (s *ChessCoachSession) persistPlanCheckMetric(ctx context.Context, anchorPl
 	if err != nil {
 		return err
 	}
+	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
 	metric := &coachstore.CoachingMetric{
 		GameID:     s.loaded.Game.ID,
+		BranchID:   branchID,
 		Kind:       coachstore.MetricKindPlanCheck,
 		Ply:        &anchorPly,
 		LossCP:     lossCP,
