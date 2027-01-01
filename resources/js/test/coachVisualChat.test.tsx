@@ -47,6 +47,22 @@ function baseApi(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
 describe('CoachVisualControls', () => {
     afterEach(() => cleanup());
 
+    it('disables open_fork when coached branch was deleted', () => {
+        const onOpenFork = vi.fn();
+        render(
+            <CoachVisualControls
+                actions={[{ type: 'open_fork', label: 'Try line', seed_moves: [] }]}
+                forkOrigin={{ branch_id: 'fork-old', ply_index: 2, fen: 'fen' }}
+                branches={[]}
+                onOpenFork={onOpenFork}
+            />,
+        );
+        const btn = screen.getByTestId('coach-open-fork');
+        expect((btn as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(btn);
+        expect(onOpenFork).not.toHaveBeenCalled();
+    });
+
     it('renders replay controls for show_line without posting fork on mount', () => {
         const onReplayLine = vi.fn();
         const onOpenFork = vi.fn();
@@ -65,6 +81,7 @@ describe('CoachVisualControls', () => {
                         seed_moves: ['Na5'],
                     },
                 ]}
+                forkOrigin={{ branch_id: 'main', ply_index: 3, fen: 'fen-at-3' }}
                 onReplayLine={onReplayLine}
                 onOpenFork={onOpenFork}
             />,
@@ -74,13 +91,23 @@ describe('CoachVisualControls', () => {
         expect(onOpenFork).not.toHaveBeenCalled();
         fireEvent.click(screen.getByTestId('coach-open-fork'));
         expect(onOpenFork).toHaveBeenCalledTimes(1);
+        expect(onOpenFork).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'open_fork',
+                label: 'Try Na5',
+                seed_moves: ['Na5'],
+                branch_id: 'main',
+                ply_index: 3,
+                fen: 'fen-at-3',
+            }),
+        );
     });
 });
 
 describe('Play coach visuals integration', () => {
     afterEach(() => cleanup());
 
-    it('open_fork click posts branch fork with live ply and seeds', async () => {
+    it('open_fork click posts coached branch ply and seeds', async () => {
         const postBranchFork = vi.fn(async () =>
             mockPlayStatus({
                 generation: 2,
@@ -115,12 +142,63 @@ describe('Play coach visuals integration', () => {
 
         fireEvent.click(screen.getByTestId('coach-open-fork'));
         await waitFor(() => expect(postBranchFork).toHaveBeenCalled());
-        expect(postBranchFork).toHaveBeenCalledWith(
+        expect(postBranchFork).toHaveBeenCalledWith(1, 'main', 4, 'Try Na5', ['Na5']);
+    });
+
+    it('stale open_fork uses original message ply after a later live ply', async () => {
+        const postBranchFork = vi.fn(async () =>
+            mockPlayStatus({ generation: 2 }),
+        );
+        const api = baseApi({ postBranchFork });
+        const startFen = mockPlayStatus().fen;
+        const history = [
+            { fen: startFen, ply: 0, material: mockPlayStatus().material },
+            { fen: 'fen-1', ply: 1, material: mockPlayStatus().material },
+            { fen: 'fen-2', ply: 2, material: mockPlayStatus().material },
+            { fen: 'fen-3', ply: 3, material: mockPlayStatus().material },
+            { fen: 'fen-4', ply: 4, material: mockPlayStatus().material },
+            { fen: 'fen-5', ply: 5, material: mockPlayStatus().material },
+            { fen: 'fen-6', ply: 6, material: mockPlayStatus().material },
+            { fen: 'fen-7', ply: 7, material: mockPlayStatus().material },
+            { fen: 'fen-8', ply: 8, material: mockPlayStatus().material },
+        ];
+        const status = mockPlayStatus({
+            fen: 'fen-8',
+            history,
+            chat: [
+                {
+                    id: 9,
+                    game_id: 'g',
+                    branch_id: 'main',
+                    ply_index: 4,
+                    fen: 'fen-4',
+                    role: 'coach',
+                    content: 'Try this line',
+                    ui_actions_json: JSON.stringify({
+                        kind: 'plan_chat',
+                        visual_actions: [
+                            { type: 'open_fork', label: 'Try Na5', seed_moves: ['Na5'] },
+                        ],
+                    }),
+                    fallback: false,
+                    fallback_reason: '',
+                    created_at: 't',
+                },
+            ],
+        });
+        render(<Play {...status} api={api} />);
+
+        const forkBtn = screen.getByTestId('coach-open-fork');
+        expect(forkBtn.getAttribute('data-fork-ply')).toBe('4');
+        fireEvent.click(forkBtn);
+        await waitFor(() => expect(postBranchFork).toHaveBeenCalled());
+        expect(postBranchFork).toHaveBeenCalledWith(1, 'main', 4, 'Try Na5', ['Na5']);
+        expect(postBranchFork).not.toHaveBeenCalledWith(
             1,
             'main',
-            status.history.length - 1,
-            'Try Na5',
-            ['Na5'],
+            8,
+            expect.anything(),
+            expect.anything(),
         );
     });
 

@@ -216,6 +216,15 @@ export type OpenForkAction = {
     seed_uci?: string[];
 };
 
+/** Position context for a coach message that offers open_fork. */
+export type CoachOpenForkOrigin = {
+    branch_id: string;
+    ply_index: number;
+    fen: string;
+};
+
+export type CoachOpenForkRequest = OpenForkAction & CoachOpenForkOrigin;
+
 export type UiAction =
     | HighlightSquaresAction
     | DrawArrowsAction
@@ -278,6 +287,9 @@ export type CoachChatEntry = {
     content: string;
     fallback: boolean;
     fallback_reason: string;
+    branch_id: string;
+    ply_index: number;
+    fen: string;
     visual_actions?: UiAction[];
 };
 
@@ -289,6 +301,9 @@ export type CoachRailPlanCoachEntry = {
     content: string;
     fallback: boolean;
     fallback_reason: string;
+    branch_id: string;
+    ply_index: number;
+    fen: string;
     visual_actions?: UiAction[];
     created_at?: string;
 };
@@ -301,6 +316,9 @@ export type CoachRailHintEntry = {
     content: string;
     fallback: boolean;
     fallback_reason: string;
+    branch_id: string;
+    ply_index: number;
+    fen: string;
     best_san?: string;
     best_uci?: string;
     visual_actions?: UiAction[];

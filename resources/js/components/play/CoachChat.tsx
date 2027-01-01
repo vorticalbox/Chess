@@ -1,7 +1,7 @@
 import CoachVisualControls from '@/components/play/CoachVisualControls';
 import FallbackBadge from '@/components/play/FallbackBadge';
 import { planChatEntriesFromChat } from '@/lib/coachChat';
-import type { OpenForkAction, ShowLineAction } from '@/types/play';
+import type { CoachOpenForkRequest, GameBranch, ShowLineAction } from '@/types/play';
 import type { ChatMessage } from '@/types/play';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -11,9 +11,10 @@ export type CoachChatProps = {
     disabled?: boolean;
     onSend: (message: string) => void | Promise<void>;
     onAskBestMove: () => void | Promise<void>;
+    branches?: GameBranch[];
     onReplayLine?: (action: ShowLineAction) => void;
     onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
-    onOpenFork?: (action: OpenForkAction) => void;
+    onOpenFork?: (request: CoachOpenForkRequest) => void;
     /** When true, render only the scrollable message log (composer rendered separately). */
     logOnly?: boolean;
     /** When true, render only the sticky composer (log rendered in the scroll region above). */
@@ -22,10 +23,11 @@ export type CoachChatProps = {
 
 function CoachChatLog({
     chat,
+    branches,
     onReplayLine,
     onLineStep,
     onOpenFork,
-}: Pick<CoachChatProps, 'chat' | 'onReplayLine' | 'onLineStep' | 'onOpenFork'>) {
+}: Pick<CoachChatProps, 'chat' | 'branches' | 'onReplayLine' | 'onLineStep' | 'onOpenFork'>) {
     const entries = planChatEntriesFromChat(chat);
     const endRef = useRef<HTMLDivElement>(null);
 
@@ -79,6 +81,12 @@ function CoachChatLog({
                         <p>{entry.content}</p>
                         <CoachVisualControls
                             actions={entry.visual_actions}
+                            forkOrigin={{
+                                branch_id: entry.branch_id,
+                                ply_index: entry.ply_index,
+                                fen: entry.fen,
+                            }}
+                            branches={branches}
                             onReplayLine={onReplayLine}
                             onLineStep={onLineStep}
                             onOpenFork={onOpenFork}
@@ -161,6 +169,7 @@ export default function CoachChat({
     disabled,
     onSend,
     onAskBestMove,
+    branches,
     onReplayLine,
     onLineStep,
     onOpenFork,
@@ -171,6 +180,7 @@ export default function CoachChat({
         return (
             <CoachChatLog
                 chat={chat}
+                branches={branches}
                 onReplayLine={onReplayLine}
                 onLineStep={onLineStep}
                 onOpenFork={onOpenFork}
@@ -193,6 +203,7 @@ export default function CoachChat({
             <div className="min-h-0 flex-1 overflow-y-auto">
                 <CoachChatLog
                     chat={chat}
+                    branches={branches}
                     onReplayLine={onReplayLine}
                     onLineStep={onLineStep}
                     onOpenFork={onOpenFork}

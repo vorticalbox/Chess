@@ -1,7 +1,8 @@
 import PlanCoachStepCard from '@/components/play/PlanCoachStepCard';
 import type {
     CoachRailPlanCoachEntry,
-    OpenForkAction,
+    CoachOpenForkRequest,
+    GameBranch,
     PlanCheckResponse,
     PlanCoachLevel,
     ShowLineAction,
@@ -13,9 +14,10 @@ export type PlanVerdictCardProps = {
     coachBusy?: boolean;
     onShowMe?: () => void;
     onCoachLevel?: (level: PlanCoachLevel) => void;
+    branches?: GameBranch[];
     onReplayLine?: (action: ShowLineAction) => void;
     onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
-    onOpenFork?: (action: OpenForkAction) => void;
+    onOpenFork?: (request: CoachOpenForkRequest) => void;
 };
 
 export default function PlanVerdictCard({
@@ -24,6 +26,7 @@ export default function PlanVerdictCard({
     coachBusy,
     onShowMe,
     onCoachLevel,
+    branches,
     onReplayLine,
     onLineStep,
     onOpenFork,
@@ -73,6 +76,7 @@ export default function PlanVerdictCard({
                 <PlanCoachStepCard
                     key={`chat-${entry.id}`}
                     entry={entry}
+                    branches={branches}
                     onReplayLine={onReplayLine}
                     onLineStep={onLineStep}
                     onOpenFork={onOpenFork}
