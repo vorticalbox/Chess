@@ -14,6 +14,21 @@ const (
 	maxChatContextTurns    = 8
 )
 
+func forkSwitchDivider(label string) string {
+	return fmt.Sprintf(`Switched to fork "%s" — new chat context`, label)
+}
+
+func mainlineReturnDivider() string {
+	return "Returned to mainline — new chat context"
+}
+
+func deleteForkDivider(label string, returnedToMain bool) string {
+	if returnedToMain {
+		return fmt.Sprintf(`Deleted fork "%s" — returned to mainline — new chat context`, label)
+	}
+	return fmt.Sprintf(`Deleted fork "%s" — new chat context`, label)
+}
+
 type chatContext struct {
 	Generation int64
 	FEN        string
@@ -141,6 +156,38 @@ func (s *ChessCoachSession) persistPositionDivider(ctx context.Context) error {
 		FEN:           fen,
 		Role:          "divider",
 		Content:       positionDividerContent,
+		UIActionsJSON: "[]",
+		CreatedAt:     coachstore.NowTimestamp(),
+	}
+	if err := s.store.AppendChatMessage(ctx, msg); err != nil {
+		return err
+	}
+	s.loaded.Chat = append(s.loaded.Chat, *msg)
+	s.chatCtx.Generation = s.generation
+	s.chatCtx.FEN = fen
+	s.chatCtx.BranchID = branchID
+	s.chatCtx.Turns = nil
+	return nil
+}
+
+func (s *ChessCoachSession) persistBranchSwitchDivider(ctx context.Context, content string) error {
+	if s.loaded == nil {
+		return nil
+	}
+	pos := s.currentPosition()
+	if pos == nil {
+		return nil
+	}
+	fen := pos.FEN()
+	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
+	ply := int64(len(s.history))
+	msg := &coachstore.ChatMessage{
+		GameID:        s.loaded.Game.ID,
+		BranchID:      branchID,
+		PlyIndex:      ply,
+		FEN:           fen,
+		Role:          "divider",
+		Content:       content,
 		UIActionsJSON: "[]",
 		CreatedAt:     coachstore.NowTimestamp(),
 	}

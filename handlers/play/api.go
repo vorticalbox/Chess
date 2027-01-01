@@ -223,6 +223,49 @@ func PlanChat(r *web.Request) *web.Response {
 	return web.JSON(res)
 }
 
+// BranchFork creates a playable sandbox branch from a parent ply.
+func BranchFork(r *web.Request) *web.Response {
+	form, err := r.Validate[BranchForkRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	seed := form.SeedMoves
+	if seed == nil {
+		seed = []string{}
+	}
+	st, err := sessionFrom(r).Fork(r.Context(), form.Generation, form.ParentBranchID, form.PlyIndex, form.Label, seed)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// BranchSwitch activates another saved branch without deleting it.
+func BranchSwitch(r *web.Request) *web.Response {
+	form, err := r.Validate[BranchSwitchRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).SwitchBranch(r.Context(), form.Generation, form.BranchID)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
+// BranchDelete removes a fork subtree from the game.
+func BranchDelete(r *web.Request) *web.Response {
+	form, err := r.Validate[BranchDeleteRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	st, err := sessionFrom(r).DeleteBranch(r.Context(), form.Generation, form.BranchID)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(st)
+}
+
 // LoadGame switches the session to a saved game aggregate.
 func LoadGame(r *web.Request) *web.Response {
 	form, err := r.Validate[LoadGameRequest]()
@@ -275,6 +318,21 @@ func respondSessionErr(err error) *web.Response {
 	}
 	if errors.Is(err, coachsession.ErrMismatchedFEN) {
 		return web.Abortf(http.StatusBadRequest, "fen does not match live board")
+	}
+	if errors.Is(err, coachsession.ErrForkLimit) {
+		return web.Abortf(http.StatusBadRequest, "at most 20 forks per game")
+	}
+	if errors.Is(err, coachsession.ErrSandboxFinished) {
+		return web.Abortf(http.StatusConflict, "sandbox fork is finished")
+	}
+	if errors.Is(err, coachsession.ErrInvalidBranch) {
+		return web.Abortf(http.StatusBadRequest, "invalid branch")
+	}
+	if errors.Is(err, coachsession.ErrInvalidForkPly) {
+		return web.Abortf(http.StatusBadRequest, "invalid fork ply")
+	}
+	if errors.Is(err, coachsession.ErrMissingParentBranchID) {
+		return web.Abortf(http.StatusBadRequest, "parent_branch_id is required")
 	}
 	return web.Fail(err)
 }

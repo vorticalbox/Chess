@@ -96,6 +96,9 @@ func (s *ChessCoachSession) CheckPlan(ctx context.Context, generation int64, mov
 	if !s.isActive() {
 		return PlanCheckResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		return PlanCheckResponse{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		return PlanCheckResponse{}, fmt.Errorf("coachsession: no position")
@@ -202,12 +205,7 @@ func (s *ChessCoachSession) persistPlanBranch(ctx context.Context, planID string
 }
 
 func (s *ChessCoachSession) planGameCopy() (*chess.Game, error) {
-	branch := activeBranch(s.loaded)
-	startFEN := branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
-	return buildChessGame(startFEN, s.history)
+	return buildChessGame(s.gameStartFEN(), s.history)
 }
 
 func (s *ChessCoachSession) replayPlanMovesOnCopy(moves []string) (*chess.Game, []string, *LastMove, error) {

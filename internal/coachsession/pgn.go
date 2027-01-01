@@ -9,10 +9,11 @@ import (
 	"github.com/corentings/chess/v3"
 
 	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/movetree"
 	"github.com/vorticalbox/chess/internal/plancheck"
 )
 
-// ExportPGN returns PGN text for the active mainline.
+// ExportPGN returns nested PGN text for the mainline, forks, and saved plans.
 func (s *ChessCoachSession) ExportPGN() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -20,29 +21,68 @@ func (s *ChessCoachSession) ExportPGN() (string, error) {
 }
 
 func (s *ChessCoachSession) exportPGNUnlocked() string {
-	branch := activeBranch(s.loaded)
-	startFEN := branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
-	game, err := buildChessGame(startFEN, s.history)
-	if err != nil {
+	if s.loaded == nil {
 		return ""
 	}
-	attachPlanVariationsToPGN(game, startFEN, s.history, branch.ID, s.loaded.Plans)
+	activeID := s.loaded.Game.ActiveBranchID
+	if activeID == "" {
+		activeID = coachstore.MainBranchID
+	}
+	branches := cloneSlice(s.loaded.Branches)
+	for i := range branches {
+		if branches[i].ID != activeID {
+			continue
+		}
+		if activeID == coachstore.MainBranchID {
+			branches[i].HistoryJSON = encodeHistoryJSON(s.history)
+			branches[i].RootMovesUCIJSON = "[]"
+		} else {
+			forkPly := int(branches[i].ForkPly)
+			if forkPly > len(s.history) {
+				forkPly = len(s.history)
+			}
+			branches[i].HistoryJSON = encodeHistoryJSON(s.history[forkPly:])
+		}
+	}
+	start := s.gameStartFEN()
+	tree := movetree.NewMoveTree(start)
+	mtBranches := make([]movetree.Branch, 0, len(branches))
+	for _, row := range branches {
+		b, err := movetree.BranchFromStore(row)
+		if err != nil {
+			return ""
+		}
+		mtBranches = append(mtBranches, b)
+	}
+	if err := tree.LoadBranches(mtBranches, coachstore.MainBranchID); err != nil {
+		return ""
+	}
+	for _, plan := range s.loaded.Plans {
+		sans, note, summary := planPGNFields(&plan)
+		tree.AddPlan(movetree.PlanAnchor{
+			ID:       plan.ID,
+			BranchID: chatBranchID(plan.BranchID),
+			PlyIndex: int(plan.PlyIndex),
+			StartFEN: plan.StartFEN,
+			MovesSAN: sans,
+			Note:     note,
+			Summary:  summary,
+		})
+	}
 	white, black := pgnPlayerNames(s.humanColor)
 	result := "*"
 	if s.loaded.Game.Result != nil && *s.loaded.Game.Result != "" {
 		result = *s.loaded.Game.Result
 	}
-	game.SetTag("Event", "Chess Coach")
-	game.SetTag("Site", "Local")
-	game.SetTag("White", white)
-	game.SetTag("Black", black)
-	game.SetTag("Result", result)
-	var buf bytes.Buffer
-	_ = game.WritePGN(&buf)
-	return strings.TrimSpace(buf.String()) + "\n"
+	text, err := tree.ExportNestedPGN(movetree.ExportNestedPGNOptions{
+		White:  white,
+		Black:  black,
+		Result: result,
+	})
+	if err != nil {
+		return ""
+	}
+	return text
 }
 
 func attachPlanVariationsToPGN(game *chess.Game, startFEN string, history []string, activeBranchID string, plans []coachstore.PlanBranch) {
@@ -222,4 +262,25 @@ func parsePGNHeaders(pgn string) (map[string]string, error) {
 		return nil, fmt.Errorf("parse pgn: %w", err)
 	}
 	return parsed.Tags(), nil
+}
+
+// legacy helper retained for older tests that build a single-line export manually.
+func exportPGNFromHistory(startFEN string, history []string, human chess.Color, result *string) string {
+	game, err := buildChessGame(startFEN, history)
+	if err != nil {
+		return ""
+	}
+	white, black := pgnPlayerNames(human)
+	res := "*"
+	if result != nil && *result != "" {
+		res = *result
+	}
+	game.SetTag("Event", "Chess Coach")
+	game.SetTag("Site", "Local")
+	game.SetTag("White", white)
+	game.SetTag("Black", black)
+	game.SetTag("Result", res)
+	var buf bytes.Buffer
+	_ = game.WritePGN(&buf)
+	return strings.TrimSpace(buf.String()) + "\n"
 }

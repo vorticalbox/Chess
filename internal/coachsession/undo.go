@@ -15,6 +15,9 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 	if generation != s.generation {
 		return Status{}, ErrStaleGeneration
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		return Status{}, err
+	}
 	if !s.undoEnabled() {
 		return Status{}, ErrUndoNotAllowed
 	}
@@ -49,18 +52,21 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 	}
 
 	newLen := len(s.history) - remove
+	minLen := s.activeForkPly()
+	if newLen < minLen {
+		newLen = minLen
+		remove = len(s.history) - newLen
+		if remove <= 0 {
+			return Status{}, ErrUndoNotAllowed
+		}
+	}
 	if newLen < 0 {
 		return Status{}, ErrUndoNotAllowed
 	}
 	s.history = s.history[:newLen]
-	s.humanMoveCount = countHumanPlies(s.history, s.humanColor, activeBranch(s.loaded).StartFEN)
+	s.humanMoveCount = countHumanPlies(s.history, s.humanColor, s.gameStartFEN())
 
-	branch := activeBranch(s.loaded)
-	startFEN := branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
-	game, err := buildChessGame(startFEN, s.history)
+	game, err := buildChessGame(s.gameStartFEN(), s.history)
 	if err != nil {
 		return Status{}, err
 	}

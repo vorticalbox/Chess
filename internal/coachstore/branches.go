@@ -82,5 +82,7 @@ func gameBranchValues(branch *GameBranch) db.Values {
 		"start_fen":           branch.StartFEN,
 		"root_moves_uci_json": branch.RootMovesUCIJSON,
 		"history_json":        branch.HistoryJSON,
+		"result":              branch.Result,
+		"termination":         branch.Termination,
 	}
 }
