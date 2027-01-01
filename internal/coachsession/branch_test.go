@@ -425,6 +425,73 @@ func TestStatusForkHistoryUsesGlobalPlyAndPrefix(t *testing.T) {
 			t.Fatalf("prefix role=%q", f.Role)
 		}
 	}
+	for _, f := range st.MainlinePrefix {
+		if f.BranchID != coachstore.MainBranchID {
+			t.Fatalf("first-level prefix ply %d branch_id=%q want main", f.Ply, f.BranchID)
+		}
+	}
+}
+
+func TestNestedForkPrefixBranchIDOwnership(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "e7e5", "b8c6", "a7a6", "g8f6")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := playItalianToEightPly(t, s)
+	parent, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 4, "parent", []string{"f1c4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, err := s.Fork(context.Background(), parent.Generation, "fork-1", 5, "nested", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plyFiveBranch string
+	for _, f := range nested.History {
+		if f.Ply == 5 {
+			plyFiveBranch = f.BranchID
+		}
+	}
+	if plyFiveBranch != "fork-1" {
+		t.Fatalf("history ply 5 branch_id=%q want fork-1", plyFiveBranch)
+	}
+	for _, f := range nested.MainlinePrefix {
+		if f.Ply == 5 && f.BranchID != "fork-1" {
+			t.Fatalf("prefix ply 5 branch_id=%q want fork-1", f.BranchID)
+		}
+		if f.Ply <= 4 && f.BranchID != coachstore.MainBranchID {
+			t.Fatalf("prefix ply %d branch_id=%q want main", f.Ply, f.BranchID)
+		}
+	}
+	fromPrefix, err := s.Fork(context.Background(), nested.Generation, "fork-1", 5, "from parent ply", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fenMainPly5, err := s.moveTree.FENAtPly(coachstore.MainBranchID, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fenFork1Ply5, err := s.moveTree.FENAtPly("fork-1", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fenMainPly5 == fenFork1Ply5 {
+		t.Fatal("test setup: fork-1 ply 5 should differ from mainline ply 5")
+	}
+	if fromPrefix.FEN != fenFork1Ply5 {
+		t.Fatalf("fork from prefix used wrong parent position: fen=%q want fork-1 ply 5", fromPrefix.FEN)
+	}
+	var fork3 coachstore.GameBranch
+	for _, b := range fromPrefix.Branches {
+		if b.ID == "fork-3" {
+			fork3 = b
+		}
+	}
+	if fork3.ParentBranchID == nil || *fork3.ParentBranchID != "fork-1" {
+		t.Fatalf("fork-3 parent=%v want fork-1", fork3.ParentBranchID)
+	}
 }
 
 func TestStatusSandboxFinishedDisablesControls(t *testing.T) {
