@@ -29,7 +29,8 @@ export type CapturedPiecesProps = {
 };
 
 export default function CapturedPieces({ material, humanColor, side, compact }: CapturedPiecesProps) {
-    const pieces = side === 'opponent' ? opponentCaptured(material, humanColor) : playerCaptured(material, humanColor);
+    const pieces =
+        (side === 'opponent' ? opponentCaptured(material, humanColor) : playerCaptured(material, humanColor)) ?? [];
     const delta = humanMaterialDelta(material, humanColor);
     const showDelta = side === 'player';
 

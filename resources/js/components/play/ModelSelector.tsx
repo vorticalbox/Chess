@@ -6,6 +6,7 @@ export type ModelSelectorProps = {
 };
 
 export default function ModelSelector({ model, models, disabled, onChange }: ModelSelectorProps) {
+    const modelList = models ?? [];
     return (
         <label className="inline-flex items-center gap-2 text-xs text-slate-400">
             <span className="hidden sm:inline">Model</span>
@@ -16,7 +17,7 @@ export default function ModelSelector({ model, models, disabled, onChange }: Mod
                 disabled={disabled}
                 onChange={(e) => onChange(e.target.value)}
             >
-                {(models.length ? models : [model]).map((m) => (
+                {(modelList.length ? modelList : [model]).map((m) => (
                     <option key={m} value={m}>
                         {m}
                     </option>

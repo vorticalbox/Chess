@@ -42,12 +42,12 @@ type LastMove struct {
 
 // HistoryFrame is one ply (frame index equals locked half-move ply).
 type HistoryFrame struct {
-	Ply     int              `json:"ply"`
-	FEN     string           `json:"fen"`
-	SAN     string           `json:"san,omitempty"`
-	UCI     string           `json:"uci,omitempty"`
-	From    string           `json:"from,omitempty"`
-	To      string           `json:"to,omitempty"`
+	Ply      int              `json:"ply"`
+	FEN      string           `json:"fen"`
+	SAN      string           `json:"san,omitempty"`
+	UCI      string           `json:"uci,omitempty"`
+	From     string           `json:"from,omitempty"`
+	To       string           `json:"to,omitempty"`
 	Material MaterialSnapshot `json:"material"`
 }
 
@@ -92,33 +92,33 @@ type LevelOption struct {
 
 // Status is the full play snapshot (GET /api/status, move responses, InitialProps).
 type Status struct {
-	FEN             string                     `json:"fen"`
-	LegalMoves      map[string][]LegalMoveOption `json:"legal_moves"`
-	Generation      int64                      `json:"generation"`
-	HumanColor      string                     `json:"human_color"`
-	Status          string                     `json:"status"`
-	Result          *string                    `json:"result,omitempty"`
-	Termination     *string                    `json:"termination,omitempty"`
-	Material        MaterialSnapshot           `json:"material"`
-	BoardEval       BoardEval                  `json:"board_eval"`
-	Game            GameMeta                   `json:"game"`
-	History         []HistoryFrame             `json:"history"`
-	CoachingCards   []CoachCard                `json:"coaching_cards"`
-	Branches        []coachstore.GameBranch    `json:"branches"`
-	Plans           []coachstore.PlanBranch      `json:"plans"`
-	Chat            []coachstore.ChatMessage   `json:"chat"`
-	UndoEnabled     bool                       `json:"undo_enabled"`
-	CanOfferDraw    bool                       `json:"can_offer_draw"`
-	LastMove        *LastMove                  `json:"last_move,omitempty"`
-	CheckSquare     string                     `json:"check_square,omitempty"`
-	LLMAPI          string                     `json:"llm_api"`
-	DefaultModel    string                     `json:"default_model"`
-	Model           string                     `json:"model"`
-	Models          []string                   `json:"models"`
-	Levels          []LevelOption              `json:"levels"`
-	StockfishPath   string                     `json:"stockfish_path"`
-	StockfishFound  bool                       `json:"stockfish_found"`
-	CoachDBPath     string                     `json:"coach_db_path"`
+	FEN            string                       `json:"fen"`
+	LegalMoves     map[string][]LegalMoveOption `json:"legal_moves"`
+	Generation     int64                        `json:"generation"`
+	HumanColor     string                       `json:"human_color"`
+	Status         string                       `json:"status"`
+	Result         *string                      `json:"result,omitempty"`
+	Termination    *string                      `json:"termination,omitempty"`
+	Material       MaterialSnapshot             `json:"material"`
+	BoardEval      BoardEval                    `json:"board_eval"`
+	Game           GameMeta                     `json:"game"`
+	History        []HistoryFrame               `json:"history"`
+	CoachingCards  []CoachCard                  `json:"coaching_cards"`
+	Branches       []coachstore.GameBranch      `json:"branches"`
+	Plans          []coachstore.PlanBranch      `json:"plans"`
+	Chat           []coachstore.ChatMessage     `json:"chat"`
+	UndoEnabled    bool                         `json:"undo_enabled"`
+	CanOfferDraw   bool                         `json:"can_offer_draw"`
+	LastMove       *LastMove                    `json:"last_move,omitempty"`
+	CheckSquare    string                       `json:"check_square,omitempty"`
+	LLMAPI         string                       `json:"llm_api"`
+	DefaultModel   string                       `json:"default_model"`
+	Model          string                       `json:"model"`
+	Models         []string                     `json:"models"`
+	Levels         []LevelOption                `json:"levels"`
+	StockfishPath  string                       `json:"stockfish_path"`
+	StockfishFound bool                         `json:"stockfish_found"`
+	CoachDBPath    string                       `json:"coach_db_path"`
 }
 
 // MoveGradeResult is returned synchronously from PlayMove.
@@ -145,19 +145,25 @@ type DrawResult struct {
 type ProfileResponse struct {
 	coachstore.LearnerProfile
 	coachstore.ProfileCounts `json:",inline"`
-	StockfishPath  string   `json:"stockfish_path,omitempty"`
-	StockfishFound bool     `json:"stockfish_found"`
-	CoachDBPath    string   `json:"coach_db_path,omitempty"`
-	LLMAPI         string   `json:"llm_api,omitempty"`
-	Model          string   `json:"model"`
-	Models         []string `json:"models"`
+	StockfishPath            string   `json:"stockfish_path,omitempty"`
+	StockfishFound           bool     `json:"stockfish_found"`
+	CoachDBPath              string   `json:"coach_db_path,omitempty"`
+	LLMAPI                   string   `json:"llm_api,omitempty"`
+	Model                    string   `json:"model"`
+	Models                   []string `json:"models"`
+}
+
+// cloneSlice returns a non-nil JSON array (empty slice when v is nil or empty).
+func cloneSlice[T any](v []T) []T {
+	out := make([]T, 0, len(v))
+	return append(out, v...)
 }
 
 func materialJSON(m engine.Material, humanIsWhite bool) MaterialSnapshot {
 	_ = humanIsWhite // captured strips are always White/Black lists; delta is White POV.
 	return MaterialSnapshot{
-		WhiteCaptured: append([]string(nil), m.WhiteCaptured...),
-		BlackCaptured: append([]string(nil), m.BlackCaptured...),
+		WhiteCaptured: cloneSlice(m.WhiteCaptured),
+		BlackCaptured: cloneSlice(m.BlackCaptured),
 		WhiteMaterial: m.WhiteMaterial,
 		BlackMaterial: m.BlackMaterial,
 		WhiteDelta:    m.WhiteDelta,
