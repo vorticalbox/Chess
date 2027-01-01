@@ -35,6 +35,9 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 	s.humanMoveCount = 0
 	s.metrics = nil
 	s.loaded.Chat = nil
+	s.loaded.Plans = nil
+	s.planCache = nil
+	s.planCacheOrder = nil
 
 	startFEN := coachstore.StandardStartFEN
 	s.chessGame, _ = buildChessGame(startFEN, nil)
@@ -53,6 +56,7 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	s.clearChatContext()
 	return s.statusSnapshot(ctx)
 }
 
@@ -125,6 +129,7 @@ func (s *ChessCoachSession) LoadGame(ctx context.Context, generation int64, game
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	s.seedChatContextFromLoaded()
 	return s.statusSnapshot(ctx)
 }
 
@@ -152,5 +157,6 @@ func (s *ChessCoachSession) SetLevel(ctx context.Context, generation int64, leve
 		return Status{}, err
 	}
 	s.bumpGeneration()
+	s.clearChatContext()
 	return s.statusSnapshot(ctx)
 }

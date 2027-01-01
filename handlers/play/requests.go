@@ -159,3 +159,20 @@ func (f *HintRequest) Rules() validation.Rules {
 		rule.Field(&f.Generation, rule.Required),
 	)
 }
+
+// PlanChatRequest is POST /api/plan/chat input.
+type PlanChatRequest struct {
+	Generation   int64  `json:"generation"`
+	FEN          string `json:"fen"`
+	Message      string `json:"message"`
+	Model        string `json:"model"`
+	RevealAnswer bool   `json:"reveal_answer"`
+}
+
+func (f *PlanChatRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.FEN, rule.Required),
+		rule.Field(&f.Message, rule.Required, rule.Max(4000)),
+	)
+}

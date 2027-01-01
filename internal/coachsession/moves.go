@@ -69,6 +69,9 @@ func (s *ChessCoachSession) PlayMove(ctx context.Context, generation int64, uci 
 		return MoveResult{}, err
 	}
 	s.bumpGeneration()
+	if err := s.persistPositionDivider(ctx); err != nil {
+		return MoveResult{}, err
+	}
 	status, err := s.statusSnapshot(ctx)
 	if err != nil {
 		return MoveResult{}, err

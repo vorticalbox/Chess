@@ -68,3 +68,28 @@ func (s *Store) ListPlanBranches(ctx context.Context, gameID string, branchID *s
 
 	return query.Get(ctx)
 }
+
+// EnforceMaxPlansPerGame deletes the oldest plan_branches rows for gameID when
+// more than max plans exist. Oldest is by created_at ASC, tie-break id ASC.
+func (s *Store) EnforceMaxPlansPerGame(ctx context.Context, gameID string, max int) error {
+	if max <= 0 {
+		return fmt.Errorf("coachstore: max plans must be positive")
+	}
+	ctx = s.Context(ctx)
+	plans, err := s.ListPlanBranches(ctx, gameID, nil)
+	if err != nil {
+		return err
+	}
+	excess := len(plans) - max
+	if excess <= 0 {
+		return nil
+	}
+	for i := 0; i < excess; i++ {
+		id := plans[i].ID
+		_, err := db.Table("plan_branches").WhereEq("id", id).Delete(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

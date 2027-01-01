@@ -210,6 +210,19 @@ func Hint(r *web.Request) *web.Response {
 	return web.JSON(res)
 }
 
+// PlanChat returns grounded conversational plan coaching for the live position.
+func PlanChat(r *web.Request) *web.Response {
+	form, err := r.Validate[PlanChatRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, err := sessionFrom(r).PlanChat(r.Context(), form.Generation, form.FEN, form.Message, form.Model, form.RevealAnswer)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
 // LoadGame switches the session to a saved game aggregate.
 func LoadGame(r *web.Request) *web.Response {
 	form, err := r.Validate[LoadGameRequest]()
@@ -259,6 +272,9 @@ func respondSessionErr(err error) *web.Response {
 	}
 	if errors.Is(err, coachsession.ErrInvalidHintLevel) {
 		return web.Abortf(http.StatusBadRequest, "invalid hint level")
+	}
+	if errors.Is(err, coachsession.ErrMismatchedFEN) {
+		return web.Abortf(http.StatusBadRequest, "fen does not match live board")
 	}
 	return web.Fail(err)
 }
