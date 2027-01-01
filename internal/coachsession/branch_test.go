@@ -323,7 +323,7 @@ func TestTwoCompetingForksSurviveReload(t *testing.T) {
 	var aMoves, bMoves []string
 	_ = jsonUnmarshalUCI(forkAHist, &aMoves)
 	_ = jsonUnmarshalUCI(forkBHist, &bMoves)
-	if len(aMoves) < 1 || len(bMoves) != 1 {
+	if len(aMoves) < 1 || len(bMoves) < 1 || aMoves[0] != "b5c4" || bMoves[0] != "b5d3" {
 		t.Fatalf("A=%v B=%v", aMoves, bMoves)
 	}
 }
@@ -480,8 +480,12 @@ func TestNestedForkPrefixBranchIDOwnership(t *testing.T) {
 	if fenMainPly5 == fenFork1Ply5 {
 		t.Fatal("test setup: fork-1 ply 5 should differ from mainline ply 5")
 	}
-	if fromPrefix.FEN != fenFork1Ply5 {
-		t.Fatalf("fork from prefix used wrong parent position: fen=%q want fork-1 ply 5", fromPrefix.FEN)
+	fenFork1Ply6, err := s.moveTree.FENAtPly("fork-1", 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fromPrefix.FEN != fenFork1Ply6 {
+		t.Fatalf("fork from prefix used wrong parent position: fen=%q want fork-1 ply 6 (after auto-reply)", fromPrefix.FEN)
 	}
 	var fork3 coachstore.GameBranch
 	for _, b := range fromPrefix.Branches {
@@ -866,6 +870,143 @@ func TestMoveCoachOnForkPly(t *testing.T) {
 	}
 	if card.PlayedSAN != "Bc4" {
 		t.Fatalf("fork coach card SAN=%q want Bc4", card.PlayedSAN)
+	}
+}
+
+func TestForkFromOpponentTurnAutoPlaysEngineReply(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "d7d5", "d7d5")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	gen := s.Generation()
+	res, err := s.PlayMove(ctx, gen, "e2e4")
+	if err != nil {
+		t.Fatalf("e4: %v", err)
+	}
+	if len(res.Status.History) != 3 {
+		t.Fatalf("mainline frames=%d want 3 (start e4 d5)", len(res.Status.History))
+	}
+	mainBefore, _ := store.LoadGame(ctx, res.Status.Game.ID)
+	var mainHistBefore string
+	for _, b := range mainBefore.Branches {
+		if b.ID == coachstore.MainBranchID {
+			mainHistBefore = b.HistoryJSON
+		}
+	}
+
+	st, err := s.Fork(ctx, res.Status.Generation, coachstore.MainBranchID, 1, "after e4", nil)
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	pos, err := chess.ParseFEN(st.FEN)
+	if err != nil {
+		t.Fatalf("fen: %v", err)
+	}
+	if pos.Turn() != chess.White {
+		t.Fatalf("after fork want white to move, fen=%s", st.FEN)
+	}
+	if !st.CanHint || !st.CanPlan || len(st.LegalMoves) == 0 {
+		t.Fatalf("fork should be playable: hint=%v plan=%v legal=%d", st.CanHint, st.CanPlan, len(st.LegalMoves))
+	}
+	if len(st.History) != 3 {
+		t.Fatalf("fork history frames=%d want 3 (e4 d5)", len(st.History))
+	}
+
+	loaded, _ := store.LoadGame(ctx, st.Game.ID)
+	var mainHistAfter string
+	for _, b := range loaded.Branches {
+		if b.ID == coachstore.MainBranchID {
+			mainHistAfter = b.HistoryJSON
+		}
+	}
+	if mainHistAfter != mainHistBefore {
+		t.Fatalf("mainline mutated: before=%s after=%s", mainHistBefore, mainHistAfter)
+	}
+}
+
+func TestSwitchBackToForkDoesNotDoubleOpponentReply(t *testing.T) {
+	store := openTestCoachStore(t)
+	inner := newScriptedOpponent(engine.NewFakeOpponentEngine(), "d7d5", "d7d5")
+	rec := newRecordingOpponent(inner)
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), rec, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	res, err := s.PlayMove(ctx, s.Generation(), "e2e4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.reset()
+	stFork, err := s.Fork(ctx, res.Status.Generation, coachstore.MainBranchID, 1, "line", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.playCalls) != 1 {
+		t.Fatalf("fork auto-reply play calls=%d want 1", len(rec.playCalls))
+	}
+	forkID := stFork.Game.ActiveBranchID
+	_, _ = s.SwitchBranch(ctx, stFork.Generation, coachstore.MainBranchID)
+	rec.reset()
+	stBack, err := s.SwitchBranch(ctx, s.Generation(), forkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.playCalls) != 0 {
+		t.Fatalf("switch back should not replay engine, calls=%d", len(rec.playCalls))
+	}
+	pos, _ := chess.ParseFEN(stBack.FEN)
+	if pos.Turn() != chess.White {
+		t.Fatalf("want white to move after switch back")
+	}
+}
+
+func TestUndoDisabledAtEmptyForkRoot(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "e7e5", "b8c6", "a7a6", "g8f6")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := playItalianToEightPly(t, s)
+	st, err := s.Fork(context.Background(), gen, coachstore.MainBranchID, 8, "empty root", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.UndoEnabled {
+		t.Fatalf("undo should be off at fork root with no post-fork moves, history=%d fork_ply=%d", len(s.history), st.ForkPly)
+	}
+	_, err = s.Undo(context.Background(), st.Generation)
+	if err == nil {
+		t.Fatal("expected undo error at empty fork root")
+	}
+}
+
+func TestHumanMoveAfterForkFromOpponentTurn(t *testing.T) {
+	store := openTestCoachStore(t)
+	opp := newScriptedOpponent(engine.NewFakeOpponentEngine(), "d7d5", "d7d5", "g8f6")
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), opp, store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	res, err := s.PlayMove(ctx, s.Generation(), "e2e4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Fork(ctx, res.Status.Generation, coachstore.MainBranchID, 1, "try", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moveRes, err := s.PlayMove(ctx, st.Generation, "g1f3")
+	if err != nil {
+		t.Fatalf("human after fork: %v", err)
+	}
+	if len(moveRes.Status.History) < 4 {
+		t.Fatalf("history too short: %d", len(moveRes.Status.History))
 	}
 }
 

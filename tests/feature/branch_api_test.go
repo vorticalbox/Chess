@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/corentings/chess/v3"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
@@ -96,6 +97,34 @@ func TestTwentyFirstForkRejectedHTTP(t *testing.T) {
 	}).AssertStatus(http.StatusBadRequest)
 	if !strings.Contains(res.Body, "at most 20 forks per game") {
 		t.Fatalf("body=%q", res.Body)
+	}
+}
+
+func TestForkFromOpponentTurnPlayableHTTP(t *testing.T) {
+	client := newPlayClient(t)
+	swapScriptedOpponent(t, client, "d7d5", "d7d5", "g8f6")
+	st := getStatus(t, client)
+	st = postMove(t, client, st.Generation, "e2e4").Status
+	res := postBranchFork(t, client, map[string]any{
+		"generation":       st.Generation,
+		"parent_branch_id": coachstore.MainBranchID,
+		"ply_index":        1,
+		"label":            "after e4",
+	}).AssertOK()
+	out := res.JSON[coachsession.Status]()
+	if out.FEN == "" || !out.CanHint || !out.CanPlan {
+		t.Fatalf("fork not playable: fen=%q hint=%v plan=%v", out.FEN, out.CanHint, out.CanPlan)
+	}
+	pos, err := chess.ParseFEN(out.FEN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pos.Turn() != chess.White {
+		t.Fatalf("want white to move after fork auto-reply, fen=%s", out.FEN)
+	}
+	after := postMove(t, client, out.Generation, "g1f3").Status
+	if len(after.History) < 4 {
+		t.Fatalf("history len=%d after human move in fork", len(after.History))
 	}
 }
 

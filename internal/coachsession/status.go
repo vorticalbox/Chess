@@ -360,7 +360,14 @@ func sortCoachCards(cards []CoachCard) {
 }
 
 func (s *ChessCoachSession) undoEnabled() bool {
-	return s.isActive() && s.humanMoveCount >= 1
+	if !s.isActive() {
+		return false
+	}
+	forkPly := s.activeForkPly()
+	if forkPly > 0 && len(s.history) <= forkPly {
+		return false
+	}
+	return s.humanMoveCount >= 1
 }
 
 func (s *ChessCoachSession) canOfferDraw() bool {
