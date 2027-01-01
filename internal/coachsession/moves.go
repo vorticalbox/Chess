@@ -90,6 +90,24 @@ func (s *ChessCoachSession) PlayMove(ctx context.Context, generation int64, uci 
 	}, nil
 }
 
+// ensureOpponentRepliedAfterBranchLoad plays one engine reply when a fork or branch
+// switch leaves the sandbox at the opponent's turn (no post-fork moves yet).
+func (s *ChessCoachSession) ensureOpponentRepliedAfterBranchLoad(ctx context.Context) error {
+	if s.sandboxFinished || !s.isActive() {
+		return nil
+	}
+	pos := s.currentPosition()
+	if pos == nil || !isEngineTurn(pos, s.humanColor) {
+		return nil
+	}
+	if err := s.maybePlayOpponent(ctx); err != nil {
+		return err
+	}
+	s.applyAutomaticDrawClaims()
+	s.syncCompletionFromChess(ctx)
+	return s.persistBranchAndGame(ctx)
+}
+
 func (s *ChessCoachSession) maybePlayOpponent(ctx context.Context) error {
 	pos := s.currentPosition()
 	if pos == nil || !s.isActive() {

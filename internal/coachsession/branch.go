@@ -234,6 +234,9 @@ func (s *ChessCoachSession) Fork(
 	if err := s.rebuildBoardFromHistory(); err != nil {
 		return Status{}, err
 	}
+	if err := s.ensureOpponentRepliedAfterBranchLoad(ctx); err != nil {
+		return Status{}, err
+	}
 	s.bumpGeneration()
 	s.clearChatContext()
 	if err := s.persistBranchSwitchDivider(ctx, forkSwitchDivider(fork.Label)); err != nil {
@@ -282,6 +285,9 @@ func (s *ChessCoachSession) SwitchBranch(ctx context.Context, generation int64, 
 	}
 	s.history = full
 	if err := s.rebuildBoardFromHistory(); err != nil {
+		return Status{}, err
+	}
+	if err := s.ensureOpponentRepliedAfterBranchLoad(ctx); err != nil {
 		return Status{}, err
 	}
 	divider := mainlineReturnDivider()
@@ -376,6 +382,9 @@ func (s *ChessCoachSession) DeleteBranch(ctx context.Context, generation int64, 
 	}
 	s.history = full
 	if err := s.rebuildBoardFromHistory(); err != nil {
+		return Status{}, err
+	}
+	if err := s.ensureOpponentRepliedAfterBranchLoad(ctx); err != nil {
 		return Status{}, err
 	}
 	activeLost := false
