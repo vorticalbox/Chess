@@ -3,25 +3,26 @@ package planchat
 import (
 	"regexp"
 	"strings"
+
 	"github.com/corentings/chess/v3"
 )
 
 var (
-	reWhatIf       = regexp.MustCompile(`(?i)\bwhat if\b`)
-	reWhatAbout    = regexp.MustCompile(`(?i)\bwhat about\b`)
-	reCouldI       = regexp.MustCompile(`(?i)\bcould i\b`)
-	reMoveMy       = regexp.MustCompile(`(?i)\bmove my\b`)
-	reTakeWith     = regexp.MustCompile(`(?i)\btake with\b`)
-	reInstead      = regexp.MustCompile(`(?i)\binstead\b`)
-	rePush         = regexp.MustCompile(`(?i)\bpush\b`)
-	rePlay         = regexp.MustCompile(`(?i)\bplay\b`)
-	reCapture      = regexp.MustCompile(`(?i)\bcapture\b`)
+	reWhatIf    = regexp.MustCompile(`(?i)\bwhat if\b`)
+	reWhatAbout = regexp.MustCompile(`(?i)\bwhat about\b`)
+	reCouldI    = regexp.MustCompile(`(?i)\bcould i\b`)
+	reMoveMy    = regexp.MustCompile(`(?i)\bmove my\b`)
+	reTakeWith  = regexp.MustCompile(`(?i)\btake with\b`)
+	reInstead   = regexp.MustCompile(`(?i)\binstead\b`)
+	rePush      = regexp.MustCompile(`(?i)\bpush\b`)
+	rePlay      = regexp.MustCompile(`(?i)\bplay\b`)
+	reCapture   = regexp.MustCompile(`(?i)\bcapture\b`)
 
-	rePastPlayed  = regexp.MustCompile(`(?i)\bplayed\b`)
-	rePastPushed  = regexp.MustCompile(`(?i)\bpushed\b`)
+	rePastPlayed   = regexp.MustCompile(`(?i)\bplayed\b`)
+	rePastPushed   = regexp.MustCompile(`(?i)\bpushed\b`)
 	rePastCaptured = regexp.MustCompile(`(?i)\bcaptured\b`)
 
-	reVagueMoveMy = regexp.MustCompile(`(?i)\bmove my (king|queen|rook|bishop|knight|pawn)\b`)
+	reVagueMoveMy   = regexp.MustCompile(`(?i)\bmove my (king|queen|rook|bishop|knight|pawn)\b`)
 	reVaguePushPawn = regexp.MustCompile(`(?i)\bpush(?:\s+(?:a|my)\s+)?pawn\b`)
 
 	uciTokenRE = regexp.MustCompile(`(?i)\b([a-h][1-8][a-h][1-8][qrbn]?)\b`)

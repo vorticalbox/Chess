@@ -239,19 +239,15 @@ func TestNewGameUnmovedWithCoachContentStartsFreshAfterResume(t *testing.T) {
 	if resumed.Game.ID != st.Game.ID {
 		t.Fatalf("resume game %s != active %s", resumed.Game.ID, st.Game.ID)
 	}
-	abandoned, err := store.LoadGame(ctx, oldID)
-	if err != nil {
-		t.Fatalf("load abandoned game: %v", err)
-	}
-	if abandoned.Game.Status != coachstore.GameStatusAbandoned {
-		t.Fatalf("old game status %q want abandoned", abandoned.Game.Status)
-	}
 	if len(resumed.Chat) != 0 || len(resumed.Plans) != 0 {
 		t.Fatalf("resumed chat=%d plans=%d, want empty", len(resumed.Chat), len(resumed.Plans))
 	}
 	stillOld, err := store.LoadGame(ctx, oldID)
 	if err != nil {
 		t.Fatalf("reload old game: %v", err)
+	}
+	if stillOld.Game.Status != coachstore.GameStatusActive {
+		t.Fatalf("old game status %q, want active so Saved Games can resume it", stillOld.Game.Status)
 	}
 	if len(stillOld.Chat) != len(oldLoaded.Chat) || len(stillOld.Plans) != len(oldLoaded.Plans) {
 		t.Fatalf("old game rows changed chat %d->%d plans %d->%d",
