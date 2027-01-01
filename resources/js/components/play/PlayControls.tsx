@@ -5,6 +5,9 @@ export type PlayControlsProps = {
     canOfferDraw: boolean;
     gameActive: boolean;
     busy?: boolean;
+    planEnabled?: boolean;
+    planningActive?: boolean;
+    onPlan?: () => void;
     onUndo: () => void;
     onFlip: () => void;
     onResign: () => void;
@@ -19,6 +22,9 @@ export default function PlayControls({
     canOfferDraw,
     gameActive,
     busy,
+    planEnabled,
+    planningActive,
+    onPlan,
     onUndo,
     onFlip,
     onResign,
@@ -31,6 +37,12 @@ export default function PlayControls({
 
     return (
         <div data-testid="play-controls" className="flex flex-wrap items-center gap-2">
+            <ControlButton
+                testId="control-plan"
+                label="Plan"
+                disabled={busy || !planEnabled || planningActive}
+                onClick={() => onPlan?.()}
+            />
             <ControlButton
                 testId="control-undo"
                 label="Undo"

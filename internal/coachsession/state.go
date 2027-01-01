@@ -109,6 +109,7 @@ type Status struct {
 	Chat           []coachstore.ChatMessage     `json:"chat"`
 	UndoEnabled    bool                         `json:"undo_enabled"`
 	CanOfferDraw   bool                         `json:"can_offer_draw"`
+	CanPlan        bool                         `json:"can_plan"`
 	LastMove       *LastMove                    `json:"last_move,omitempty"`
 	CheckSquare    string                       `json:"check_square,omitempty"`
 	LLMAPI         string                       `json:"llm_api"`

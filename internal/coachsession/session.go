@@ -45,6 +45,8 @@ type ChessCoachSession struct {
 	runtime        RuntimeInfo
 
 	modelNames []string
+
+	planCache map[string]cachedPlanCheck
 }
 
 // NewChessCoachSession resumes the latest active game or creates a default
@@ -112,6 +114,7 @@ func (s *ChessCoachSession) CheckGeneration(gen int64) error {
 
 func (s *ChessCoachSession) bumpGeneration() {
 	s.generation++
+	s.evictStalePlanCache()
 }
 
 func (s *ChessCoachSession) createDefaultGame(ctx context.Context) error {
@@ -193,8 +196,8 @@ func activeBranch(loaded *coachstore.LoadedGame) coachstore.GameBranch {
 		}
 	}
 	return coachstore.GameBranch{
-		ID:       coachstore.MainBranchID,
-		StartFEN: coachstore.StandardStartFEN,
+		ID:          coachstore.MainBranchID,
+		StartFEN:    coachstore.StandardStartFEN,
 		HistoryJSON: "[]",
 	}
 }

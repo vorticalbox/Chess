@@ -14,4 +14,12 @@ var (
 	ErrUndoNotAllowed = errors.New("undo not allowed")
 	// ErrNoActiveGame is returned when the session has no loaded game.
 	ErrNoActiveGame = errors.New("no active game")
+	// ErrNotHumanTurn is returned when plan check is attempted off-turn.
+	ErrNotHumanTurn = errors.New("not human turn")
+	// ErrInvalidPlanLength is returned when a plan check has zero or more than eight plies.
+	ErrInvalidPlanLength = errors.New("invalid plan length")
+	// ErrPlanTooManyPlies is returned when a planning prefix exceeds eight plies.
+	ErrPlanTooManyPlies = errors.New("plan too many plies")
+	// ErrPlanGameAlreadyOver is returned when planning continues past a terminal position.
+	ErrPlanGameAlreadyOver = errors.New("plan cannot continue after the game is over")
 )
