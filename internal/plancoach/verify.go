@@ -29,11 +29,45 @@ func VerifyPlanOutput(facts PlanCoachFacts, level Level, text string) []string {
 	return errs
 }
 
-func verifyGrounding(facts PlanCoachFacts, text string) []string {
-	allowedSq := allowedGroundingSquares(facts)
-	allowedSAN := allowedGroundingSAN(facts)
-	allowedUCI := allowedGroundingUCI(facts)
+// VerifyBetterMoveLeak reports withheld best-move leaks for non-answer coaching.
+func VerifyBetterMoveLeak(facts PlanCoachFacts, text string) []string {
+	return verifyBetterMoveLeak(facts, text)
+}
 
+// VerifyPlanGrounding reports unknown SAN/UCI/square mentions for one fact set.
+func VerifyPlanGrounding(facts PlanCoachFacts, text string) []string {
+	return verifyGrounding(facts, text)
+}
+
+// VerifyPlanChatGrounding unions allowed tokens from the live board and each
+// non-nil plan fact set, then checks text against that union.
+func VerifyPlanChatGrounding(liveFEN string, activePlanFacts, chatLineFacts *PlanCoachFacts, text string) []string {
+	allowedSq := map[string]bool{}
+	allowedSAN := map[string]bool{}
+	allowedUCI := map[string]bool{}
+	addLiveBoardSquares(liveFEN, allowedSq)
+	if activePlanFacts != nil {
+		mergeBoolMap(allowedSq, allowedGroundingSquares(*activePlanFacts))
+		mergeBoolMap(allowedSAN, allowedGroundingSAN(*activePlanFacts))
+		mergeBoolMap(allowedUCI, allowedGroundingUCI(*activePlanFacts))
+	}
+	if chatLineFacts != nil {
+		mergeBoolMap(allowedSq, allowedGroundingSquares(*chatLineFacts))
+		mergeBoolMap(allowedSAN, allowedGroundingSAN(*chatLineFacts))
+		mergeBoolMap(allowedUCI, allowedGroundingUCI(*chatLineFacts))
+	}
+	return groundingErrors(text, allowedSq, allowedSAN, allowedUCI)
+}
+
+func verifyGrounding(facts PlanCoachFacts, text string) []string {
+	return groundingErrors(text, allowedGroundingSquares(facts), allowedGroundingSAN(facts), allowedGroundingUCI(facts))
+}
+
+func groundingErrors(text string, allowedSq, allowedSAN, allowedUCI map[string]bool) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return []string{"empty coaching text"}
+	}
 	var errs []string
 	lower := strings.ToLower(text)
 
@@ -57,6 +91,29 @@ func verifyGrounding(facts PlanCoachFacts, text string) []string {
 		}
 	}
 	return errs
+}
+
+func mergeBoolMap(dst, src map[string]bool) {
+	for k, v := range src {
+		if v {
+			dst[k] = true
+		}
+	}
+}
+
+func addLiveBoardSquares(fen string, out map[string]bool) {
+	if fen == "" {
+		return
+	}
+	pos, err := chess.ParseFEN(fen)
+	if err != nil {
+		return
+	}
+	for sq := chess.A1; sq <= chess.H8; sq++ {
+		if pos.Board().Piece(sq) != chess.NoPiece {
+			out[sq.String()] = true
+		}
+	}
 }
 
 func allowedGroundingSquares(facts PlanCoachFacts) map[string]bool {
