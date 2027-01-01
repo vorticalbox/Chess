@@ -1,11 +1,15 @@
+import { coachUIActionKind, visualActionsFromStoredJson } from '@/lib/uiActions';
 import type {
     ChatMessage,
     CoachChatEntry,
+    CoachOpenForkOrigin,
     CoachRailHintEntry,
     CoachRailPlanCoachEntry,
+    GameBranch,
     PlanCoachLevel,
     PlanCoachUIAction,
     SocraticHintUIAction,
+    UiAction,
 } from '@/types/play';
 
 export function parseUIActionsJson(raw: string): Record<string, unknown> | null {
@@ -21,6 +25,40 @@ export function parseUIActionsJson(raw: string): Record<string, unknown> | null 
         return null;
     }
     return null;
+}
+
+export function visualActionsForMessage(msg: ChatMessage): UiAction[] {
+    return visualActionsFromStoredJson(msg.ui_actions_json);
+}
+
+export function forkOriginFromMessage(msg: ChatMessage): CoachOpenForkOrigin {
+    return {
+        branch_id: msg.branch_id,
+        ply_index: msg.ply_index,
+        fen: msg.fen,
+    };
+}
+
+/** False when the coached branch was deleted (main is always available). */
+export function isCoachForkOriginAvailable(
+    origin: CoachOpenForkOrigin,
+    branches: GameBranch[],
+): boolean {
+    if (origin.branch_id === 'main') {
+        return true;
+    }
+    return branches.some((b) => b.id === origin.branch_id);
+}
+
+export function isLegacyVisualCoachMessage(msg: ChatMessage): boolean {
+    if (msg.role !== 'coach') {
+        return false;
+    }
+    const kind = coachUIActionKind(msg.ui_actions_json);
+    if (kind === 'plan_chat' || kind === 'plan_coach' || kind === 'socratic_hint') {
+        return false;
+    }
+    return kind === 'legacy_visual' || kind === 'coach_visual';
 }
 
 function isPlanCoachAction(obj: Record<string, unknown>): obj is PlanCoachUIAction & Record<string, unknown> {
@@ -66,6 +104,8 @@ export function planCoachEntriesFromChat(
             content: msg.content,
             fallback: msg.fallback,
             fallback_reason: msg.fallback_reason,
+            ...forkOriginFromMessage(msg),
+            visual_actions: visualActionsForMessage(msg),
             created_at: msg.created_at,
         });
     }
@@ -88,6 +128,8 @@ export function hintEntriesFromChat(messages: ChatMessage[]): CoachRailHintEntry
             content: msg.content,
             fallback: msg.fallback,
             fallback_reason: msg.fallback_reason,
+            ...forkOriginFromMessage(msg),
+            visual_actions: visualActionsForMessage(msg),
             created_at: msg.created_at,
         });
     }
@@ -128,6 +170,7 @@ export function planChatEntriesFromChat(messages: ChatMessage[]): CoachChatEntry
                 content: msg.content,
                 fallback: false,
                 fallback_reason: '',
+                ...forkOriginFromMessage(msg),
             });
         } else if (isDividerMessage(msg)) {
             rows.push({
@@ -136,14 +179,17 @@ export function planChatEntriesFromChat(messages: ChatMessage[]): CoachChatEntry
                 content: msg.content,
                 fallback: false,
                 fallback_reason: '',
+                ...forkOriginFromMessage(msg),
             });
-        } else if (isPlanChatCoachMessage(msg)) {
+        } else if (isPlanChatCoachMessage(msg) || isLegacyVisualCoachMessage(msg)) {
             rows.push({
                 kind: 'coach',
                 id: msg.id,
                 content: msg.content,
                 fallback: msg.fallback,
                 fallback_reason: msg.fallback_reason,
+                ...forkOriginFromMessage(msg),
+                visual_actions: visualActionsForMessage(msg),
             });
         }
     }

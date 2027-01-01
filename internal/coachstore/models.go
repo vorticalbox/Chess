@@ -50,6 +50,8 @@ type GameBranch struct {
 	StartFEN         string  `json:"start_fen"`
 	RootMovesUCIJSON string  `json:"root_moves_uci_json" db:"root_moves_uci_json"`
 	HistoryJSON      string  `json:"history_json"`
+	Result           *string `json:"result,omitempty"`
+	Termination      *string `json:"termination,omitempty"`
 }
 
 func (GameBranch) TableName() string { return "game_branches" }
@@ -99,6 +101,7 @@ type CoachingMetric struct {
 
 	ID         int64   `json:"id"`
 	GameID     string  `json:"game_id"`
+	BranchID   string  `json:"branch_id" db:",default"`
 	CreatedAt  string  `json:"created_at"`
 	Kind       string  `json:"kind"`
 	Ply        *int64  `json:"ply"`

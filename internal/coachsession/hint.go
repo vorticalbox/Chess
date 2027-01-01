@@ -3,18 +3,15 @@ package coachsession
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/corentings/chess/v3"
 
-	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/coachuitools"
 	"github.com/vorticalbox/chess/internal/engine"
 	"github.com/vorticalbox/chess/internal/socratichint"
 )
-
-const socraticHintSystem = "You are a warm Socratic chess coach. Reply with exactly one or two short sentences, usually as a single question. Use plain language. Never guess facts beyond those supplied."
 
 const socraticHintAnalysisNodes = 35000
 
@@ -28,6 +25,7 @@ type HintResponse struct {
 	Level          int    `json:"level"`
 	RevealAnswer   bool   `json:"reveal_answer"`
 	Content        string `json:"content"`
+	UIActions      []coachuitools.UIAction `json:"ui_actions"`
 	Fallback       bool   `json:"fallback"`
 	FallbackReason string `json:"fallback_reason"`
 	Attempts       int    `json:"attempts"`
@@ -62,6 +60,10 @@ func (s *ChessCoachSession) socraticHintLevel(ctx context.Context, generation in
 		s.mu.Unlock()
 		return HintResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return HintResponse{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		s.mu.Unlock()
@@ -78,6 +80,7 @@ func (s *ChessCoachSession) socraticHintLevel(ctx context.Context, generation in
 		coachModel = s.model
 	}
 	gen := s.generation
+	playerText := s.chatPlayerMentionTextLocked()
 	s.mu.Unlock()
 
 	data, err := s.lookupOrComputeHintData(ctx, gen, startFEN, pos, history, analysis)
@@ -85,9 +88,26 @@ func (s *ChessCoachSession) socraticHintLevel(ctx context.Context, generation in
 		return HintResponse{}, err
 	}
 
-	hintRes := generateSocraticHintFromData(ctx, llm, data, pos, level, coachModel, logger)
+	activeFacts, err := s.lookupActivePlanAtPly(ctx, generation, int64(plyIndex))
+	if err != nil {
+		return HintResponse{}, err
+	}
 
-	uiJSON, err := marshalSocraticHintUI(int(level), false)
+	hintRes, err := socratichint.GenerateSocraticHint(ctx, analysis, llm, pos, history, socratichint.HintOpts{
+		Level:    level,
+		Model:    coachModel,
+		Logger:   logger,
+		StartFEN: startFEN,
+		Tools:    coachuitools.ToolDefinitions(),
+	})
+	if err != nil {
+		return HintResponse{}, err
+	}
+	hintContent, uiActions := finalizeHintContentAndVisuals(
+		pos, hintRes.Content, hintRes.ToolCalls, activeFacts, data, playerText, logger, hintRes.Fallback,
+	)
+
+	uiJSON, err := marshalSocraticHintUI(int(level), false, uiActions)
 	if err != nil {
 		return HintResponse{}, err
 	}
@@ -110,7 +130,7 @@ func (s *ChessCoachSession) socraticHintLevel(ctx context.Context, generation in
 		PlyIndex:       int64(plyIndex),
 		FEN:            liveFEN,
 		Role:           "coach",
-		Content:        hintRes.Content,
+		Content:        hintContent,
 		UIActionsJSON:  uiJSON,
 		FallbackReason: hintRes.FallbackReason,
 		CreatedAt:      coachstore.NowTimestamp(),
@@ -126,7 +146,8 @@ func (s *ChessCoachSession) socraticHintLevel(ctx context.Context, generation in
 	return HintResponse{
 		Level:          int(level),
 		RevealAnswer:   false,
-		Content:        hintRes.Content,
+		Content:        hintContent,
+		UIActions:      uiActions,
 		Fallback:       hintRes.Fallback,
 		FallbackReason: hintRes.FallbackReason,
 		Attempts:       hintRes.Attempts,
@@ -150,6 +171,10 @@ func (s *ChessCoachSession) socraticHintReveal(ctx context.Context, generation i
 		s.mu.Unlock()
 		return HintResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return HintResponse{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		s.mu.Unlock()
@@ -168,7 +193,7 @@ func (s *ChessCoachSession) socraticHintReveal(ctx context.Context, generation i
 	}
 	reveal := socratichint.RevealHintAnswer(data, pos)
 
-	uiJSON, err := marshalSocraticHintUI(0, true)
+	uiJSON, err := marshalSocraticHintUI(0, true, nil)
 	if err != nil {
 		return HintResponse{}, err
 	}
@@ -209,6 +234,7 @@ func (s *ChessCoachSession) socraticHintReveal(ctx context.Context, generation i
 		Level:          0,
 		RevealAnswer:   true,
 		Content:        reveal.Content,
+		UIActions:      nil,
 		Fallback:       reveal.Fallback,
 		FallbackReason: reveal.FallbackReason,
 		Attempts:       reveal.Attempts,
@@ -219,11 +245,7 @@ func (s *ChessCoachSession) socraticHintReveal(ctx context.Context, generation i
 }
 
 func hintSessionContext(s *ChessCoachSession) (startFEN, branchID, gameID string, plyIndex int) {
-	branch := activeBranch(s.loaded)
-	startFEN = branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
+	startFEN = s.gameStartFEN()
 	branchID = chatBranchID(s.loaded.Game.ActiveBranchID)
 	gameID = s.loaded.Game.ID
 	return startFEN, branchID, gameID, len(s.history)
@@ -292,107 +314,5 @@ func (s *ChessCoachSession) evictHintCache() {
 		if e.Generation != gen {
 			delete(s.hintCache, k)
 		}
-	}
-}
-
-func generateSocraticHintFromData(
-	ctx context.Context,
-	llm coachllm.CoachLLM,
-	data socratichint.HintData,
-	pos *chess.Position,
-	level socratichint.Level,
-	model string,
-	logger *slog.Logger,
-) socratichint.HintResult {
-	if llm == nil {
-		llm = coachllm.NewFakeCoachLLM()
-	}
-	tpl := func(reason string) socratichint.HintResult {
-		return socratichint.HintResult{
-			FallbackResult: coachllm.FallbackResult{Fallback: true, FallbackReason: reason},
-			Content:        socratichint.RenderHintTemplate(data, level),
-			Level:          level,
-			Attempts:       1,
-		}
-	}
-	model = strings.TrimSpace(model)
-	if model == "" {
-		coachllm.LogFallback(logger, "hint", "", "no LLM model configured")
-		return tpl("no LLM model configured")
-	}
-
-	prompt := socratichint.BuildSocraticHintPrompt(data, level)
-	var attempt1Errs []string
-
-	tryOnce := func(extra string) (text string, empty bool, evalCount, promptEval int, doneReason string, verifyErrs []string, chatErr error) {
-		user := prompt
-		if extra != "" {
-			user = extra + "\n\n" + prompt
-		}
-		resp, err := llm.Chat(ctx, coachllm.ChatRequest{
-			Model:    model,
-			System:   socraticHintSystem,
-			Messages: []coachllm.ChatMessage{{Role: "user", Content: user}},
-		})
-		if err != nil {
-			return "", false, 0, 0, "", nil, err
-		}
-		stripped := coachllm.StripThinking(resp.Content)
-		if stripped == "" {
-			return "", true, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil, nil
-		}
-		if errs := socratichint.VerifySocraticHint(data, pos, stripped); len(errs) > 0 {
-			return "", false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, errs, nil
-		}
-		return stripped, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil, nil
-	}
-
-	text, empty, evalCount, promptEval, doneReason, verifyErrs, chatErr := tryOnce("")
-	if chatErr == nil && verifyErrs == nil && !empty && text != "" {
-		return socratichint.HintResult{Content: text, Level: level, Attempts: 1}
-	}
-	if empty {
-		reason := "empty_after_strip"
-		if doneReason == "length" {
-			reason = "truncated: DoneReason=length"
-		}
-		coachllm.LogFallbackUsage(logger, "hint", model, reason, evalCount, promptEval)
-		return tpl(reason)
-	}
-	if len(verifyErrs) > 0 {
-		attempt1Errs = verifyErrs
-	} else if chatErr != nil {
-		coachllm.LogFallback(logger, "hint", model, chatErr.Error())
-		return tpl(chatErr.Error())
-	}
-
-	retryPrompt := "Fix these verification errors:\n- " + strings.Join(attempt1Errs, "\n- ")
-	text, empty, evalCount, promptEval, doneReason, verifyErrs, chatErr = tryOnce(retryPrompt)
-	if chatErr == nil && verifyErrs == nil && !empty && text != "" {
-		return socratichint.HintResult{Content: text, Level: level, Attempts: 2}
-	}
-	var attempt2Errs []string
-	if empty {
-		reason := "empty_after_strip"
-		if doneReason == "length" {
-			reason = "truncated: DoneReason=length"
-		}
-		coachllm.LogFallbackUsage(logger, "hint", model, reason, evalCount, promptEval)
-		return tpl(reason)
-	}
-	if len(verifyErrs) > 0 {
-		attempt2Errs = verifyErrs
-	} else if chatErr != nil {
-		coachllm.LogFallback(logger, "hint", model, chatErr.Error())
-		return tpl(chatErr.Error())
-	}
-
-	combined := fmt.Sprintf("attempt1: %s; attempt2: %s", strings.Join(attempt1Errs, "; "), strings.Join(attempt2Errs, "; "))
-	coachllm.LogFallback(logger, "hint", model, combined)
-	return socratichint.HintResult{
-		FallbackResult: coachllm.FallbackResult{Fallback: true, FallbackReason: combined},
-		Content:        socratichint.RenderHintTemplate(data, level),
-		Level:          level,
-		Attempts:       2,
 	}
 }

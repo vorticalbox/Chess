@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/coachuitools"
 	"github.com/vorticalbox/chess/internal/engine"
 	"github.com/vorticalbox/chess/internal/planchat"
 	"github.com/vorticalbox/chess/internal/plancoach"
@@ -16,11 +17,12 @@ const maxPlanChatMessageLen = 4000
 
 // PlanChatResponse is POST /api/plan/chat success JSON.
 type PlanChatResponse struct {
-	Content        string `json:"content"`
-	Fallback       bool   `json:"fallback"`
-	FallbackReason string `json:"fallback_reason"`
-	Attempts       int    `json:"attempts"`
-	AllowAnswer    bool   `json:"allow_answer"`
+	Content        string                    `json:"content"`
+	UIActions      []coachuitools.UIAction   `json:"ui_actions"`
+	Fallback       bool                      `json:"fallback"`
+	FallbackReason string                    `json:"fallback_reason"`
+	Attempts       int                       `json:"attempts"`
+	AllowAnswer    bool                      `json:"allow_answer"`
 }
 
 // PlanChat handles one conversational plan-coaching turn on the live position.
@@ -50,6 +52,10 @@ func (s *ChessCoachSession) PlanChat(
 	if !s.isActive() {
 		s.mu.Unlock()
 		return PlanChatResponse{}, ErrGameCompleted
+	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return PlanChatResponse{}, err
 	}
 	pos := s.currentPosition()
 	if pos == nil {
@@ -144,12 +150,19 @@ func (s *ChessCoachSession) PlanChat(
 	chatRes, err := planchat.ChatAboutPlan(ctx, llm, chatInput, planchat.ChatOpts{
 		Model:  coachModel,
 		Logger: logger,
+		Tools:  coachuitools.ToolDefinitions(),
 	})
 	if err != nil {
 		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, err)
 	}
+	visualFacts, err := planchat.VerifierFactsForVisuals(ctx, analysis, chatInput, chatRes.AllowAnswer)
+	if err != nil {
+		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, fmt.Errorf("coachsession: plan chat visual facts: %w", err))
+	}
+	chatContent, uiActions := finalizePlanChatContentAndVisuals(pos, chatRes.Content, chatRes.ToolCalls, chatInput, chatRes.AllowAnswer, visualFacts, logger)
+	chatRes.Content = chatContent
 
-	uiJSON, err := marshalPlanChatUI()
+	uiJSON, err := marshalPlanChatUI(uiActions)
 	if err != nil {
 		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, err)
 	}
@@ -192,6 +205,7 @@ func (s *ChessCoachSession) PlanChat(
 
 	return PlanChatResponse{
 		Content:        chatRes.Content,
+		UIActions:      uiActions,
 		Fallback:       chatRes.Fallback,
 		FallbackReason: chatRes.FallbackReason,
 		Attempts:       chatRes.Attempts,

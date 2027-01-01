@@ -1,13 +1,18 @@
 package feature_test
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"go.laravel.com/laraveltest"
 
+	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/coachsession"
+	"github.com/vorticalbox/chess/internal/coachuitools"
+	"github.com/vorticalbox/chess/internal/engine"
 	"github.com/vorticalbox/chess/internal/planchat"
 )
 
@@ -75,6 +80,46 @@ func TestPlanChatRevealInsteadNotAmbiguous(t *testing.T) {
 	}
 }
 
+func TestPlanChatStripsLeakingVisualsWithoutSavedPlan(t *testing.T) {
+	client := newPlayClient(t)
+	moves := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d4", "e5d4", "e4e5"}
+	seedMainlineHistory(t, client, "", moves)
+	swapAnalysisEngine(t, client, &c6Qxe5BestAnalysis{AnalysisEngine: engine.NewFakeAnalysisEngine()})
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		return coachllm.ChatResponse{
+			ToolCalls: []coachllm.ToolCall{
+				{
+					Name:      coachuitools.ToolDrawArrows,
+					Arguments: []byte(`{"arrows":[{"from":"e7","to":"e5","role":"focus"}]}`),
+				},
+				{
+					Name:      coachuitools.ToolShowLine,
+					Arguments: []byte(`{"moves":["Qxe5"],"label":"Best"}`),
+				},
+			},
+		}, nil
+	}
+	swapCoachLLM(t, client, llm)
+	st := getStatus(t, client)
+	msg := "I played c6 to kick the queen and keep my pawns solid"
+	res := postPlanChat(t, client, st.Generation, st.FEN, msg)
+	if res.Fallback {
+		t.Fatalf("unexpected fallback: %+v", res)
+	}
+	raw, err := json.Marshal(res.UIActions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	if strings.Contains(s, `"e7"`) && strings.Contains(s, `"e5"`) {
+		t.Fatalf("leaking best-move arrow should be stripped, got %s", s)
+	}
+	if strings.Contains(strings.ToLower(s), "qxe5") {
+		t.Fatalf("leaking show_line Qxe5 should be stripped, got %s", s)
+	}
+}
+
 func TestPlanChatConceptualC6Narrative(t *testing.T) {
 	client := newPlayClient(t)
 	moves := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d4", "e5d4", "e4e5"}
@@ -121,6 +166,26 @@ func TestPlanChatResumeRestoresMessages(t *testing.T) {
 	}
 	if !foundUser || !foundCoach {
 		t.Fatalf("resume chat missing rows: user=%v coach=%v chat=%+v", foundUser, foundCoach, st2.Chat)
+	}
+}
+
+func TestPlanChatOfflineNg4FallbackVisuals(t *testing.T) {
+	client := newPlayClient(t)
+	gen, fen, planID := ng4PlusPlanSetup(t, client)
+	_ = planID
+	res := postPlanChat(t, client, gen, fen, "Why does my plan fail after Ng4+?")
+	if !res.Fallback || res.FallbackReason == "" {
+		t.Fatalf("expected offline fallback: %+v", res)
+	}
+	assertNg4ThreatUIActions(t, res.UIActions)
+}
+
+func TestPlanChatResponseIncludesUIActions(t *testing.T) {
+	client := newPlayClient(t)
+	st := getStatus(t, client)
+	res := postPlanChat(t, client, st.Generation, st.FEN, "What should I watch for?")
+	if res.UIActions == nil {
+		t.Fatal("ui_actions should be present (possibly empty slice) in JSON response")
 	}
 }
 

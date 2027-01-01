@@ -65,7 +65,7 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 			return Status{}, err
 		}
 		s.applyAutomaticDrawClaims()
-		s.syncCompletionFromChess()
+		s.syncCompletionFromChess(ctx)
 	}
 	if err := s.persistBranchAndGame(ctx); err != nil {
 		return Status{}, err

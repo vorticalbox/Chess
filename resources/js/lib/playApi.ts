@@ -70,6 +70,15 @@ export type PlayApiClient = {
         model?: string,
         revealAnswer?: boolean,
     ) => Promise<PlanChatResponse>;
+    postBranchFork: (
+        generation: number,
+        parentBranchId: string,
+        plyIndex: number,
+        label?: string,
+        seedMoves?: string[],
+    ) => Promise<PlayStatus>;
+    postBranchSwitch: (generation: number, branchId: string) => Promise<PlayStatus>;
+    postBranchDelete: (generation: number, branchId: string) => Promise<PlayStatus>;
 };
 
 type FetchFn = typeof fetch;
@@ -179,6 +188,18 @@ export function createPlayApi(
                 model: model ?? '',
                 reveal_answer: revealAnswer === true,
             }),
+        postBranchFork: (generation, parentBranchId, plyIndex, label, seedMoves) =>
+            jsonPost<PlayStatus>('/api/branch/fork', {
+                generation,
+                parent_branch_id: parentBranchId,
+                ply_index: plyIndex,
+                label: label ?? '',
+                seed_moves: seedMoves ?? [],
+            }),
+        postBranchSwitch: (generation, branchId) =>
+            jsonPost<PlayStatus>('/api/branch/switch', { generation, branch_id: branchId }),
+        postBranchDelete: (generation, branchId) =>
+            jsonPost<PlayStatus>('/api/branch/delete', { generation, branch_id: branchId }),
     };
 }
 

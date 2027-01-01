@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/coachuitools"
 	"github.com/vorticalbox/chess/internal/engine"
 	"github.com/vorticalbox/chess/internal/plancoach"
 	"github.com/vorticalbox/chess/internal/plancheck"
@@ -13,13 +14,14 @@ import (
 
 // PlanCoachResponse is POST /api/plan/coach success JSON.
 type PlanCoachResponse struct {
-	PlanID         string `json:"plan_id"`
-	Level          string `json:"level"`
-	Content        string `json:"content"`
-	Fallback       bool   `json:"fallback"`
-	FallbackReason string `json:"fallback_reason"`
-	Attempts       int    `json:"attempts"`
-	AllowAnswer    bool   `json:"allow_answer"`
+	PlanID         string                  `json:"plan_id"`
+	Level          string                  `json:"level"`
+	Content        string                  `json:"content"`
+	UIActions      []coachuitools.UIAction `json:"ui_actions"`
+	Fallback       bool                    `json:"fallback"`
+	FallbackReason string                  `json:"fallback_reason"`
+	Attempts       int                     `json:"attempts"`
+	AllowAnswer    bool                    `json:"allow_answer"`
 }
 
 // PlanCoach generates progressive plan coaching for a cached plan check.
@@ -45,6 +47,11 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 		s.mu.Unlock()
 		return PlanCoachResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return PlanCoachResponse{}, err
+	}
+	pos := s.currentPosition()
 	entry, ok := s.planCache[planID]
 	if !ok || entry.Generation != generation {
 		s.mu.Unlock()
@@ -65,6 +72,8 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 	if coachModel == "" {
 		coachModel = s.model
 	}
+	allowAnswer := s.allowAnswer
+	playerText := planCoachPlayerMentionText(s.chatPlayerMentionTextLocked(), entry.Result)
 	s.mu.Unlock()
 
 	facts, err := s.lookupOrBuildPlanCoachFacts(ctx, generation, planID, analysis)
@@ -78,12 +87,21 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 	coachRes, err := plancoach.CoachPlan(ctx, llm, facts, coachLevel, plancoach.CoachOpts{
 		Model:  coachModel,
 		Logger: logger,
+		Tools:  coachuitools.ToolDefinitions(),
 	})
 	if err != nil {
 		return PlanCoachResponse{}, err
 	}
+	effectiveAllow := allowAnswer || coachLevel == plancoach.LevelAnswer
+	visualFacts, err := plancoach.PlanFactsForVisualFilter(ctx, analysis, pos.FEN(), effectiveAllow, &facts)
+	if err != nil {
+		return PlanCoachResponse{}, fmt.Errorf("coachsession: plan coach visual facts: %w", err)
+	}
+	coachContent, uiActions := finalizePlanCoachContentAndVisuals(
+		pos, coachRes.Content, coachRes.ToolCalls, coachLevel, allowAnswer, facts, visualFacts, playerText, logger, coachRes.Fallback,
+	)
 
-	uiJSON, err := marshalPlanCoachUI(planID, level)
+	uiJSON, err := marshalPlanCoachUI(planID, level, uiActions)
 	if err != nil {
 		return PlanCoachResponse{}, err
 	}
@@ -108,7 +126,7 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 		PlyIndex:       anchorPly,
 		FEN:            startFEN,
 		Role:           "coach",
-		Content:        coachRes.Content,
+		Content:        coachContent,
 		UIActionsJSON:  uiJSON,
 		FallbackReason: coachRes.FallbackReason,
 		CreatedAt:      coachstore.NowTimestamp(),
@@ -124,7 +142,8 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 	return PlanCoachResponse{
 		PlanID:         planID,
 		Level:          level,
-		Content:        coachRes.Content,
+		Content:        coachContent,
+		UIActions:      uiActions,
 		Fallback:       coachRes.Fallback,
 		FallbackReason: coachRes.FallbackReason,
 		Attempts:       coachRes.Attempts,
@@ -188,4 +207,29 @@ func chatBranchID(active string) string {
 		return coachstore.MainBranchID
 	}
 	return active
+}
+
+// OverridePlanCoachFacts replaces cached coach facts for planID when the plan is still cached.
+func (s *ChessCoachSession) OverridePlanCoachFacts(planID string, facts plancoach.PlanCoachFacts) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.planCache[planID]
+	if !ok {
+		return false
+	}
+	copyFacts := facts
+	entry.CoachFacts = &copyFacts
+	s.planCache[planID] = entry
+	return true
+}
+
+func (s *ChessCoachSession) chatPlayerMentionTextLocked() string {
+	var b strings.Builder
+	for _, t := range s.chatCtx.Turns {
+		if strings.EqualFold(strings.TrimSpace(t.Role), "user") {
+			b.WriteString(t.Content)
+			b.WriteByte(' ')
+		}
+	}
+	return strings.TrimSpace(b.String())
 }

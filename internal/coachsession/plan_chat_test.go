@@ -2,13 +2,18 @@ package coachsession
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/corentings/chess/v3"
+
 	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/coachuitools"
+	"github.com/vorticalbox/chess/internal/engine"
 	"github.com/vorticalbox/chess/internal/planchat"
 )
 
@@ -280,6 +285,74 @@ func mustGameID(t *testing.T, s *ChessCoachSession) string {
 		t.Fatalf("status: %v", err)
 	}
 	return st.Game.ID
+}
+
+type c6Qxe5BestAnalysis struct {
+	engine.AnalysisEngine
+}
+
+func (a *c6Qxe5BestAnalysis) TopMoves(ctx context.Context, pos *chess.Position, k int, nodes int) ([]engine.EngineLine, error) {
+	if pos != nil && strings.Contains(pos.FEN(), "2Q1P3/2P5") {
+		if k <= 0 {
+			k = 1
+		}
+		return []engine.EngineLine{{
+			PV:  []string{"d8e5"},
+			SAN: []string{"Qxe5"},
+		}}, nil
+	}
+	return a.AnalysisEngine.TopMoves(ctx, pos, k, nodes)
+}
+
+func TestPlanChatStripsLeakingVisualsWithoutSavedPlan(t *testing.T) {
+	store := openTestCoachStore(t)
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		return coachllm.ChatResponse{
+			ToolCalls: []coachllm.ToolCall{
+				{
+					Name:      coachuitools.ToolDrawArrows,
+					Arguments: []byte(`{"arrows":[{"from":"e7","to":"e5","role":"focus"}]}`),
+				},
+				{
+					Name:      coachuitools.ToolShowLine,
+					Arguments: []byte(`{"moves":["Qxe5"],"label":"Best"}`),
+				},
+			},
+		}, nil
+	}
+	ana := &c6Qxe5BestAnalysis{AnalysisEngine: engine.NewFakeAnalysisEngine()}
+	s, err := NewChessCoachSession(ana, engine.NewFakeOpponentEngine(), store, llm)
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	if err := s.opponent.Configure(context.Background(), mustPreset(t, "beginner")); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+	seedSessionAtC6(t, s)
+	ctx := context.Background()
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	res, err := s.PlanChat(ctx, st.Generation, st.FEN, "I played c6 to kick the queen and keep my pawns solid", "", false)
+	if err != nil {
+		t.Fatalf("plan chat: %v", err)
+	}
+	if res.Fallback {
+		t.Fatalf("unexpected fallback: %+v", res)
+	}
+	uiJSON, err := json.Marshal(res.UIActions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := string(uiJSON)
+	if strings.Contains(raw, `"e7"`) && strings.Contains(raw, `"e5"`) {
+		t.Fatalf("leaking best-move arrow should be stripped, got %s", raw)
+	}
+	if strings.Contains(strings.ToLower(raw), "qxe5") {
+		t.Fatalf("leaking show_line Qxe5 should be stripped, got %s", raw)
+	}
 }
 
 func TestUndoPersistsDivider(t *testing.T) {

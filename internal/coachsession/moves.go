@@ -24,6 +24,9 @@ func (s *ChessCoachSession) PlayMove(ctx context.Context, generation int64, uci 
 	if !s.isActive() {
 		return MoveResult{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		return MoveResult{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		return MoveResult{}, fmt.Errorf("coachsession: no position")
@@ -56,13 +59,13 @@ func (s *ChessCoachSession) PlayMove(ctx context.Context, generation int64, uci 
 	}
 
 	s.applyAutomaticDrawClaims()
-	s.syncCompletionFromChess()
-	if s.isActive() {
+	s.syncCompletionFromChess(ctx)
+	if s.isActive() && !s.sandboxFinished {
 		if err := s.maybePlayOpponent(ctx); err != nil {
 			return MoveResult{}, err
 		}
 		s.applyAutomaticDrawClaims()
-		s.syncCompletionFromChess()
+		s.syncCompletionFromChess(ctx)
 	}
 
 	if err := s.persistBranchAndGame(ctx); err != nil {
@@ -85,6 +88,24 @@ func (s *ChessCoachSession) PlayMove(ctx context.Context, generation int64, uci 
 		},
 		Status: status,
 	}, nil
+}
+
+// ensureOpponentRepliedAfterBranchLoad plays one engine reply when a fork or branch
+// switch leaves the sandbox at the opponent's turn (no post-fork moves yet).
+func (s *ChessCoachSession) ensureOpponentRepliedAfterBranchLoad(ctx context.Context) error {
+	if s.sandboxFinished || !s.isActive() {
+		return nil
+	}
+	pos := s.currentPosition()
+	if pos == nil || !isEngineTurn(pos, s.humanColor) {
+		return nil
+	}
+	if err := s.maybePlayOpponent(ctx); err != nil {
+		return err
+	}
+	s.applyAutomaticDrawClaims()
+	s.syncCompletionFromChess(ctx)
+	return s.persistBranchAndGame(ctx)
 }
 
 func (s *ChessCoachSession) maybePlayOpponent(ctx context.Context) error {
@@ -121,15 +142,43 @@ func (s *ChessCoachSession) maybePlayOpponent(ctx context.Context) error {
 }
 
 func (s *ChessCoachSession) persistBranchAndGame(ctx context.Context) error {
-	branch := activeBranch(s.loaded)
+	if err := s.syncActiveHistoryToTree(); err != nil {
+		return err
+	}
+	branchID := s.loaded.Game.ActiveBranchID
+	if branchID == "" {
+		branchID = coachstore.MainBranchID
+	}
+	var row coachstore.GameBranch
 	for i := range s.loaded.Branches {
-		if s.loaded.Branches[i].ID == branch.ID {
-			s.loaded.Branches[i].HistoryJSON = encodeHistoryJSON(s.history)
-			branch = s.loaded.Branches[i]
+		if s.loaded.Branches[i].ID == branchID {
+			row = s.loaded.Branches[i]
 			break
 		}
 	}
-	if err := s.store.UpsertGameBranch(ctx, &branch); err != nil {
+	if row.ID == "" {
+		row = activeBranch(s.loaded)
+	}
+	if branchID == coachstore.MainBranchID {
+		row.HistoryJSON = encodeHistoryJSON(s.history)
+		row.RootMovesUCIJSON = "[]"
+	} else {
+		forkPly := int(row.ForkPly)
+		if forkPly < 0 {
+			forkPly = 0
+		}
+		if forkPly > len(s.history) {
+			forkPly = len(s.history)
+		}
+		row.HistoryJSON = encodeHistoryJSON(s.history[forkPly:])
+	}
+	for i := range s.loaded.Branches {
+		if s.loaded.Branches[i].ID == row.ID {
+			s.loaded.Branches[i] = row
+			break
+		}
+	}
+	if err := s.store.UpsertGameBranch(ctx, &row); err != nil {
 		return err
 	}
 	s.loaded.Game.PGNSnapshot = s.exportPGNUnlocked()

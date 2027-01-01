@@ -165,4 +165,41 @@ describe('playApi', () => {
             reveal_answer: true,
         });
     });
+
+    it('includes CSRF on branch fork, switch, and delete', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            text: async () => JSON.stringify({ generation: 9, fen: 'x' }),
+        })) as unknown as typeof fetch;
+
+        document.head.innerHTML = '<meta name="csrf-token" content="csrf-branch">';
+
+        const api = createPlayApi(fetchMock, () => readCsrfToken());
+        await api.postBranchFork(3, 'main', 6, 'Try Na5');
+        await api.postBranchSwitch(4, 'fork-1');
+        await api.postBranchDelete(5, 'fork-2');
+
+        for (const path of ['/api/branch/fork', '/api/branch/switch', '/api/branch/delete'] as const) {
+            const call = vi.mocked(fetchMock).mock.calls.find((c) => c[0] === path);
+            expect(call?.[1]).toEqual(
+                expect.objectContaining({
+                    credentials: 'same-origin',
+                    headers: expect.objectContaining({
+                        'X-CSRF-TOKEN': 'csrf-branch',
+                    }),
+                }),
+            );
+        }
+
+        const forkBody = JSON.parse(
+            String(vi.mocked(fetchMock).mock.calls.find((c) => c[0] === '/api/branch/fork')?.[1]?.body),
+        );
+        expect(forkBody).toEqual({
+            generation: 3,
+            parent_branch_id: 'main',
+            ply_index: 6,
+            label: 'Try Na5',
+            seed_moves: [],
+        });
+    });
 });

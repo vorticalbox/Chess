@@ -219,6 +219,69 @@ func bestMoveAnchorFEN(facts PlanCoachFacts, breakIdx int) string {
 	return facts.PlanFENs[0]
 }
 
+// PlanFactsForVisualFilter returns facts for Socratic UI tool stripping at liveFEN.
+// When allowAnswer is false, BestSAN/UCI/Origin/Dest come from analysis at liveFEN
+// so later plan-break bests cannot leak on the current board. Other plan fields are kept.
+func PlanFactsForVisualFilter(
+	ctx context.Context,
+	analysis engine.AnalysisEngine,
+	liveFEN string,
+	allowAnswer bool,
+	plan *PlanCoachFacts,
+) (*PlanCoachFacts, error) {
+	if allowAnswer {
+		return plan, nil
+	}
+	liveFEN = strings.TrimSpace(liveFEN)
+	if analysis == nil || liveFEN == "" {
+		return plan, nil
+	}
+	if plan != nil {
+		anchor := bestMoveAnchorFEN(*plan, plan.BreakPly)
+		if anchor != "" && liveFEN == anchor {
+			return plan, nil
+		}
+	}
+	liveBest, err := BuildLiveBestMoveFacts(ctx, analysis, liveFEN)
+	if err != nil {
+		return nil, err
+	}
+	if liveBest.BestSAN == "" && liveBest.BestUCI == "" {
+		return plan, nil
+	}
+	if plan == nil {
+		return &liveBest, nil
+	}
+	merged := *plan
+	merged.BestSAN = liveBest.BestSAN
+	merged.BestUCI = liveBest.BestUCI
+	merged.BestOrigin = liveBest.BestOrigin
+	merged.BestDest = liveBest.BestDest
+	merged.BestPiece = liveBest.BestPiece
+	merged.BestIsCapture = liveBest.BestIsCapture
+	merged.BestCapturedPiece = liveBest.BestCapturedPiece
+	merged.BestPV = liveBest.BestPV
+	return &merged, nil
+}
+
+// BuildLiveBestMoveFacts fills only engine best-move fields at the live FEN.
+// Use for Socratic visual verification when no checked plan exists; omit from
+// LLM prompts when allowAnswer is false.
+func BuildLiveBestMoveFacts(ctx context.Context, analysis engine.AnalysisEngine, fen string) (PlanCoachFacts, error) {
+	if analysis == nil {
+		return PlanCoachFacts{}, fmt.Errorf("plancoach: analysis engine required")
+	}
+	fen = strings.TrimSpace(fen)
+	if fen == "" {
+		return PlanCoachFacts{}, fmt.Errorf("plancoach: fen required")
+	}
+	facts := PlanCoachFacts{}
+	if err := fillBestMove(ctx, analysis, fen, &facts); err != nil {
+		return PlanCoachFacts{}, err
+	}
+	return facts, nil
+}
+
 func fillBestMove(ctx context.Context, analysis engine.AnalysisEngine, fen string, facts *PlanCoachFacts) error {
 	pos, err := chess.ParseFEN(fen)
 	if err != nil {

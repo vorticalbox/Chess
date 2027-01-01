@@ -36,11 +36,13 @@ type ChatInput struct {
 type ChatOpts struct {
 	Model  string
 	Logger *slog.Logger
+	Tools  []coachllm.ToolDef
 }
 
 // ChatResult is the outcome of ChatAboutPlan.
 type ChatResult struct {
 	Content        string
+	ToolCalls      []coachllm.ToolCall
 	Fallback       bool
 	FallbackReason string
 	Attempts       int
@@ -97,7 +99,7 @@ func ChatAboutPlan(
 	prompt := BuildPlanChatPrompt(input, effectiveAllow)
 	var attempt1Errs []string
 
-	tryOnce := func(retryErrors []string) (text string, emptyAfterStrip bool, evalCount, promptEval int, doneReason string, err error) {
+	tryOnce := func(retryErrors []string) (text string, toolCalls []coachllm.ToolCall, emptyAfterStrip bool, evalCount, promptEval int, doneReason string, err error) {
 		user := prompt
 		if len(retryErrors) > 0 {
 			user += "\n\nFix these verification errors:\n"
@@ -109,21 +111,26 @@ func ChatAboutPlan(
 			Model:    model,
 			System:   planChatSystem,
 			Messages: []coachllm.ChatMessage{{Role: "user", Content: user}},
+			Tools:    opts.Tools,
 		})
 		if err != nil {
-			return "", false, 0, 0, "", err
+			return "", nil, false, 0, 0, "", err
 		}
 		stripped := coachllm.StripThinking(resp.Content)
+		toolCalls = append([]coachllm.ToolCall(nil), resp.ToolCalls...)
+		if stripped == "" && len(toolCalls) > 0 {
+			return "", toolCalls, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
+		}
 		if stripped == "" {
-			return "", true, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
+			return "", nil, true, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
 		}
 		if errs := VerifyPlanChatOutput(input.FEN, input.ActivePlanFacts, input.ChatLineFacts, effectiveAllow, stripped); len(errs) > 0 {
-			return "", false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, verificationError{errs: errs}
+			return "", nil, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, verificationError{errs: errs}
 		}
-		return stripped, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
+		return stripped, toolCalls, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
 	}
 
-	resolveSuccessOrTemplate := func(text string, empty bool, evalCount, promptEval int, doneReason string, attempts int) (ChatResult, error) {
+	resolveSuccessOrTemplate := func(text string, toolCalls []coachllm.ToolCall, empty bool, evalCount, promptEval int, doneReason string, attempts int) (ChatResult, error) {
 		if empty {
 			coachllm.LogFallbackUsage(opts.Logger, coachModePlanChat, model, "empty_after_strip", evalCount, promptEval)
 			return chatTemplateFallback(input, model, opts, "empty_after_strip", attempts, effectiveAllow)
@@ -132,12 +139,12 @@ func ChatAboutPlan(
 			coachllm.LogFallbackUsage(opts.Logger, coachModePlanChat, model, "truncated: DoneReason=length", evalCount, promptEval)
 			return chatTemplateFallback(input, model, opts, "truncated: DoneReason=length", attempts, effectiveAllow)
 		}
-		return ChatResult{Content: text, Attempts: attempts, AllowAnswer: effectiveAllow}, nil
+		return ChatResult{Content: text, ToolCalls: toolCalls, Attempts: attempts, AllowAnswer: effectiveAllow}, nil
 	}
 
-	text, empty, evalCount, promptEval, doneReason, err := tryOnce(nil)
+	text, toolCalls, empty, evalCount, promptEval, doneReason, err := tryOnce(nil)
 	if err == nil {
-		return resolveSuccessOrTemplate(text, empty, evalCount, promptEval, doneReason, 1)
+		return resolveSuccessOrTemplate(text, toolCalls, empty, evalCount, promptEval, doneReason, 1)
 	}
 	var verr verificationError
 	if !errors.As(err, &verr) {
@@ -145,9 +152,9 @@ func ChatAboutPlan(
 	}
 	attempt1Errs = verr.errs
 
-	text, empty, evalCount, promptEval, doneReason, err = tryOnce(attempt1Errs)
+	text, toolCalls, empty, evalCount, promptEval, doneReason, err = tryOnce(attempt1Errs)
 	if err == nil {
-		return resolveSuccessOrTemplate(text, empty, evalCount, promptEval, doneReason, 2)
+		return resolveSuccessOrTemplate(text, toolCalls, empty, evalCount, promptEval, doneReason, 2)
 	}
 	if !errors.As(err, &verr) {
 		return chatTemplateFallback(input, model, opts, "llm chat failed on retry", 2, effectiveAllow)
@@ -204,4 +211,24 @@ func userMessageRequestsReveal(message string) bool {
 		reRevealTellAnswer.MatchString(msg) ||
 		reRevealPlayInstead.MatchString(msg) ||
 		reRevealShowAnswer.MatchString(msg)
+}
+
+// PlanFactsForVisuals picks chat-line facts over the active saved plan.
+func PlanFactsForVisuals(input ChatInput) *plancoach.PlanCoachFacts {
+	if input.ChatLineFacts != nil {
+		return input.ChatLineFacts
+	}
+	return input.ActivePlanFacts
+}
+
+// PlayerMentionText concatenates user chat turns for open_fork mention checks.
+func PlayerMentionText(turns []ChatTurn) string {
+	var b strings.Builder
+	for _, t := range turns {
+		if strings.EqualFold(strings.TrimSpace(t.Role), "user") {
+			b.WriteString(t.Content)
+			b.WriteByte(' ')
+		}
+	}
+	return strings.TrimSpace(b.String())
 }

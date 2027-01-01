@@ -30,4 +30,14 @@ var (
 	ErrInvalidHintLevel = errors.New("invalid hint level")
 	// ErrMismatchedFEN is returned when a request FEN does not match the live board.
 	ErrMismatchedFEN = errors.New("fen mismatch")
+	// ErrForkLimit is returned when a game already has 20 sandbox forks.
+	ErrForkLimit = errors.New("at most 20 forks per game")
+	// ErrSandboxFinished is returned when mutating a completed sandbox fork.
+	ErrSandboxFinished = errors.New("sandbox fork is finished")
+	// ErrInvalidBranch is returned for unknown or disallowed branch ids.
+	ErrInvalidBranch = errors.New("invalid branch")
+	// ErrInvalidForkPly is returned when ply_index is out of range on the parent branch.
+	ErrInvalidForkPly = errors.New("invalid fork ply")
+	// ErrMissingParentBranchID is returned when fork requests omit parent_branch_id.
+	ErrMissingParentBranchID = errors.New("parent_branch_id is required")
 )

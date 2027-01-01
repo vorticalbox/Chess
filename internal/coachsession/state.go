@@ -48,6 +48,8 @@ type HistoryFrame struct {
 	UCI      string           `json:"uci,omitempty"`
 	From     string           `json:"from,omitempty"`
 	To       string           `json:"to,omitempty"`
+	Role     string           `json:"role,omitempty"`
+	BranchID string           `json:"branch_id,omitempty"`
 	Material MaterialSnapshot `json:"material"`
 }
 
@@ -103,7 +105,12 @@ type Status struct {
 	Material       MaterialSnapshot             `json:"material"`
 	BoardEval      BoardEval                    `json:"board_eval"`
 	Game           GameMeta                     `json:"game"`
+	ForkPly        int                          `json:"fork_ply"`
+	MainlinePrefix []HistoryFrame               `json:"mainline_prefix"`
 	History        []HistoryFrame               `json:"history"`
+	SandboxFinished bool                        `json:"sandbox_finished"`
+	SandboxResult   *string                     `json:"sandbox_result,omitempty"`
+	SandboxTermination *string                  `json:"sandbox_termination,omitempty"`
 	CoachingCards  []CoachCard                  `json:"coaching_cards"`
 	Branches       []coachstore.GameBranch      `json:"branches"`
 	Plans          []coachstore.PlanBranch      `json:"plans"`
@@ -111,6 +118,7 @@ type Status struct {
 	UndoEnabled    bool                         `json:"undo_enabled"`
 	CanOfferDraw   bool                         `json:"can_offer_draw"`
 	CanPlan        bool                         `json:"can_plan"`
+	CanHint        bool                         `json:"can_hint"`
 	LastMove       *LastMove                    `json:"last_move,omitempty"`
 	CheckSquare    string                       `json:"check_square,omitempty"`
 	LLMAPI         string                       `json:"llm_api"`

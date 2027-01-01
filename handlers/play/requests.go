@@ -176,3 +176,45 @@ func (f *PlanChatRequest) Rules() validation.Rules {
 		rule.Field(&f.Message, rule.Required, rule.Max(4000)),
 	)
 }
+
+// BranchForkRequest is POST /api/branch/fork input.
+type BranchForkRequest struct {
+	Generation     int64    `json:"generation"`
+	ParentBranchID string   `json:"parent_branch_id"`
+	PlyIndex       int      `json:"ply_index"`
+	Label          string   `json:"label"`
+	SeedMoves      []string `json:"seed_moves"`
+}
+
+func (f *BranchForkRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.ParentBranchID, rule.Required),
+	)
+}
+
+// BranchSwitchRequest is POST /api/branch/switch input.
+type BranchSwitchRequest struct {
+	Generation int64  `json:"generation"`
+	BranchID   string `json:"branch_id"`
+}
+
+func (f *BranchSwitchRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.BranchID, rule.Required),
+	)
+}
+
+// BranchDeleteRequest is POST /api/branch/delete input.
+type BranchDeleteRequest struct {
+	Generation int64  `json:"generation"`
+	BranchID   string `json:"branch_id"`
+}
+
+func (f *BranchDeleteRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.BranchID, rule.Required),
+	)
+}

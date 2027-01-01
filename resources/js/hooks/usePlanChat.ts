@@ -1,5 +1,6 @@
 import type { PlayApiClient } from '@/lib/playApi';
 import { PlayApiError } from '@/lib/playApi';
+import type { PlanChatResponse } from '@/types/play';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type UsePlanChatOptions = {
@@ -8,6 +9,7 @@ export type UsePlanChatOptions = {
     model: string;
     api: PlayApiClient;
     onAfterChat?: () => void | Promise<void>;
+    onChatResponse?: (response: PlanChatResponse) => void;
     onError?: (message: string) => void;
 };
 
@@ -17,6 +19,7 @@ export function usePlanChat({
     model,
     api,
     onAfterChat,
+    onChatResponse,
     onError,
 }: UsePlanChatOptions) {
     const [busy, setBusy] = useState(false);
@@ -36,13 +39,14 @@ export function usePlanChat({
             }
             setBusy(true);
             try {
-                await api.postPlanChat(
+                const response = await api.postPlanChat(
                     generationRef.current,
                     fenRef.current,
                     trimmed,
                     model,
                     revealAnswer,
                 );
+                onChatResponse?.(response);
                 await onAfterChat?.();
             } catch (err) {
                 if (err instanceof PlayApiError && err.status === 400) {
@@ -53,7 +57,7 @@ export function usePlanChat({
                 setBusy(false);
             }
         },
-        [api, busy, model, onAfterChat, onError],
+        [api, busy, model, onAfterChat, onChatResponse, onError],
     );
 
     const askBestMove = useCallback(async () => {

@@ -1,6 +1,7 @@
 import CoachChat from '@/components/play/CoachChat';
 import { usePlanChat } from '@/hooks/usePlanChat';
-import { planChatEntriesFromChat } from '@/lib/coachChat';
+import { coachUIActionKind } from '@/lib/uiActions';
+import { planChatEntriesFromChat, visualActionsForMessage } from '@/lib/coachChat';
 import type { PlayApiClient } from '@/lib/playApi';
 import { PlayApiError } from '@/lib/playApi';
 import type { ChatMessage } from '@/types/play';
@@ -93,6 +94,9 @@ function apiStub(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
             attempts: 1,
             allow_answer: false,
         })),
+        postBranchFork: vi.fn(),
+        postBranchSwitch: vi.fn(),
+        postBranchDelete: vi.fn(),
         ...overrides,
     } as PlayApiClient;
 }
@@ -105,6 +109,53 @@ describe('planChatEntriesFromChat', () => {
             { kind: 'coach', id: 2 },
             { kind: 'divider', id: 3 },
         ]);
+    });
+
+    it('parses sibling visual_actions on plan_chat rows', () => {
+        const msg = {
+            ...baseFields,
+            id: 12,
+            role: 'coach' as const,
+            content: 'threat',
+            ui_actions_json:
+                '{"kind":"plan_chat","visual_actions":[{"type":"highlight_squares","squares":["h3"]}]}',
+            fallback: false,
+            fallback_reason: '',
+        };
+        const visuals = visualActionsForMessage(msg);
+        expect(visuals).toHaveLength(1);
+        expect(visuals[0]?.type).toBe('highlight_squares');
+        const entries = planChatEntriesFromChat([msg]);
+        expect(entries[0]?.visual_actions).toHaveLength(1);
+    });
+
+    it('treats legacy JSON arrays as visual_actions not move-coach cards', () => {
+        const legacy = JSON.stringify([
+            { type: 'highlight_squares', squares: ['e4'] },
+        ]);
+        expect(coachUIActionKind(legacy)).toBe('legacy_visual');
+        const msg = {
+            ...baseFields,
+            id: 13,
+            role: 'coach' as const,
+            content: 'legacy marks',
+            ui_actions_json: legacy,
+            fallback: false,
+            fallback_reason: '',
+        };
+        const entries = planChatEntriesFromChat([msg]);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]?.kind).toBe('coach');
+        expect(visualActionsForMessage(msg)[0]?.type).toBe('highlight_squares');
+    });
+
+    it('reads coach_visual wrapper actions array', () => {
+        const raw = JSON.stringify({
+            kind: 'coach_visual',
+            actions: [{ type: 'draw_arrows', arrows: [{ from: 'e2', to: 'e4' }] }],
+        });
+        expect(coachUIActionKind(raw)).toBe('coach_visual');
+        expect(visualActionsForMessage({ ...baseFields, id: 1, role: 'coach', content: '', ui_actions_json: raw, fallback: false, fallback_reason: '' })).toHaveLength(1);
     });
 });
 

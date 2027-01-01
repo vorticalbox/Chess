@@ -1,5 +1,12 @@
 import PlanCoachStepCard from '@/components/play/PlanCoachStepCard';
-import type { CoachRailPlanCoachEntry, PlanCheckResponse, PlanCoachLevel } from '@/types/play';
+import type {
+    CoachRailPlanCoachEntry,
+    CoachOpenForkRequest,
+    GameBranch,
+    PlanCheckResponse,
+    PlanCoachLevel,
+    ShowLineAction,
+} from '@/types/play';
 
 export type PlanVerdictCardProps = {
     result: PlanCheckResponse;
@@ -7,6 +14,10 @@ export type PlanVerdictCardProps = {
     coachBusy?: boolean;
     onShowMe?: () => void;
     onCoachLevel?: (level: PlanCoachLevel) => void;
+    branches?: GameBranch[];
+    onReplayLine?: (action: ShowLineAction) => void;
+    onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
+    onOpenFork?: (request: CoachOpenForkRequest) => void;
 };
 
 export default function PlanVerdictCard({
@@ -15,6 +26,10 @@ export default function PlanVerdictCard({
     coachBusy,
     onShowMe,
     onCoachLevel,
+    branches,
+    onReplayLine,
+    onLineStep,
+    onOpenFork,
 }: PlanVerdictCardProps) {
     const showMeVisible =
         result.break_ply !== null &&
@@ -58,7 +73,14 @@ export default function PlanVerdictCard({
                 />
             </div>
             {coachSteps.map((entry) => (
-                <PlanCoachStepCard key={`chat-${entry.id}`} entry={entry} />
+                <PlanCoachStepCard
+                    key={`chat-${entry.id}`}
+                    entry={entry}
+                    branches={branches}
+                    onReplayLine={onReplayLine}
+                    onLineStep={onLineStep}
+                    onOpenFork={onOpenFork}
+                />
             ))}
             {showMeVisible && onShowMe ? (
                 <button
