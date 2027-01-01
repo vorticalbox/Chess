@@ -175,6 +175,67 @@ export type PlanPlyResult = {
     plan_vs_best?: string;
 };
 
+export type PlanCoachLevel = 'nudge' | 'pointer' | 'answer';
+
+export type PlanCoachResponse = {
+    plan_id: string;
+    level: PlanCoachLevel;
+    content: string;
+    fallback: boolean;
+    fallback_reason: string;
+    attempts: number;
+    allow_answer: boolean;
+};
+
+export type HintResponse = {
+    level: number;
+    reveal_answer: boolean;
+    content: string;
+    fallback: boolean;
+    fallback_reason: string;
+    attempts: number;
+    allow_answer: boolean;
+    max_level?: number;
+    best_san?: string;
+    best_uci?: string;
+};
+
+export type PlanCoachUIAction = {
+    kind: 'plan_coach';
+    level: PlanCoachLevel;
+    plan_id: string;
+};
+
+export type SocraticHintUIAction = {
+    kind: 'socratic_hint';
+    level: number;
+    reveal: boolean;
+};
+
+export type CoachRailPlanCoachEntry = {
+    source: 'chat' | 'live';
+    id: number | string;
+    plan_id: string;
+    level: PlanCoachLevel;
+    content: string;
+    fallback: boolean;
+    fallback_reason: string;
+    created_at?: string;
+};
+
+export type CoachRailHintEntry = {
+    source: 'chat' | 'live';
+    id: number | string;
+    level: number;
+    reveal: boolean;
+    content: string;
+    fallback: boolean;
+    fallback_reason: string;
+    best_san?: string;
+    best_uci?: string;
+    created_at?: string;
+};
+
 export type PlanCheckResponse = {
     plan_id: string;
     anchor_ply: number;
@@ -197,6 +258,7 @@ export type PlanCheckResponse = {
 export type PlayStatus = {
     fen: string;
     generation: number;
+    allow_answer?: boolean;
     /** When present, true iff the human may open Plan mode on the live board. */
     can_plan?: boolean;
     legal_moves: LegalMovesMap;

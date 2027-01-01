@@ -47,6 +47,9 @@ type ChessCoachSession struct {
 	modelNames []string
 
 	planCache map[string]cachedPlanCheck
+
+	allowAnswer bool
+	hintCache   map[string]cachedHintEntry
 }
 
 // NewChessCoachSession resumes the latest active game or creates a default
@@ -114,7 +117,9 @@ func (s *ChessCoachSession) CheckGeneration(gen int64) error {
 
 func (s *ChessCoachSession) bumpGeneration() {
 	s.generation++
+	s.allowAnswer = false
 	s.evictStalePlanCache()
+	s.evictHintCache()
 }
 
 func (s *ChessCoachSession) createDefaultGame(ctx context.Context) error {

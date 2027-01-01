@@ -1,5 +1,5 @@
 import PlanVerdictCard from '@/components/play/PlanVerdictCard';
-import type { PlanCheckResponse } from '@/types/play';
+import type { CoachRailPlanCoachEntry, PlanCheckResponse } from '@/types/play';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,6 +24,16 @@ function mockPlanResult(overrides: Partial<PlanCheckResponse> = {}): PlanCheckRe
         ...overrides,
     };
 }
+
+const coachStep: CoachRailPlanCoachEntry = {
+    source: 'chat',
+    id: 7,
+    plan_id: 'plan-1',
+    level: 'nudge',
+    content: 'That knight is hanging.',
+    fallback: true,
+    fallback_reason: 'offline',
+};
 
 describe('PlanVerdictCard', () => {
     afterEach(() => cleanup());
@@ -50,5 +60,23 @@ describe('PlanVerdictCard', () => {
             />,
         );
         expect(screen.queryByTestId('plan-show-me')).not.toBeInTheDocument();
+    });
+
+    it('calls onCoachLevel for Nudge, Pointer, and Answer', () => {
+        const onCoachLevel = vi.fn();
+        render(<PlanVerdictCard result={mockPlanResult()} onCoachLevel={onCoachLevel} />);
+        fireEvent.click(screen.getByTestId('plan-coach-nudge'));
+        fireEvent.click(screen.getByTestId('plan-coach-pointer'));
+        fireEvent.click(screen.getByTestId('plan-coach-answer'));
+        expect(onCoachLevel).toHaveBeenCalledTimes(3);
+        expect(onCoachLevel).toHaveBeenNthCalledWith(1, 'nudge');
+        expect(onCoachLevel).toHaveBeenNthCalledWith(2, 'pointer');
+        expect(onCoachLevel).toHaveBeenNthCalledWith(3, 'answer');
+    });
+
+    it('stacks coach steps with fallback badge', () => {
+        render(<PlanVerdictCard result={mockPlanResult()} coachSteps={[coachStep]} />);
+        expect(screen.getByTestId('plan-coach-step-nudge')).toHaveTextContent('That knight is hanging.');
+        expect(screen.getByTestId('fallback-badge')).toHaveTextContent('offline');
     });
 });

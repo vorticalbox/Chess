@@ -125,6 +125,8 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 | `POST` | `/api/games/load` | Load a saved game |
 | `POST` | `/api/plan/legal` | Planning-board legal map, SAN list, server `material`, `is_game_over`, and termination strings (same mapping as live play: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`) |
 | `POST` | `/api/plan/check` | Deterministic plan verdict (`plan_id`, move-by-move template strings, **Show me** replay frames); does not mutate the live game |
+| `POST` | `/api/plan/coach` | Progressive plan coaching for a cached `plan_id` at `nudge`, `pointer`, or `answer`; session `generation` required |
+| `POST` | `/api/hint` | Socratic hint on the **live** FEN (`level` 1–3) or `reveal_answer` to show the best move; session `generation` required |
 
 ### Play controls
 
@@ -140,12 +142,13 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 - **Copy / Download PGN** — export from `GET /api/pgn`.
 - **Promotion picker** — choose queen, rook, bishop, or knight when the legal-move map requires promotion.
 - **Plan** — on your turn, sketch a 1–8 ply line for both sides on a non-destructive planning board (see [Plan mode (Phase 5)](#plan-mode-phase-5)).
+- **Hint** — on the Play footer, request progressive Socratic hints on the live position (see [Plan coaching and Socratic hints (Phase 6)](#plan-coaching-and-socratic-hints-phase-6)); disabled while Plan mode is active.
 
-Past moves across the top support click-to-preview with a “Back to live” control. The coach rail shows merged move-grade cards and grounded commentary, including plain **fallback** badges when templates are used.
+Past moves across the top support click-to-preview with a “Back to live” control. The coach rail shows plan verdict and plan-coach steps, Socratic hint cards, and merged move-grade commentary — each with plain **fallback** badges when templates are used. Plan-coach and hint cards restore from `status.chat` on resume (distinct from ply-keyed `coaching_cards`).
 
-### Header chrome (through Phase 5)
+### Header chrome (through Phase 6)
 
-The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 5 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, and **Plan** on the Play tab. **Hint** is still absent/disabled until Phase 6. The chat composer, Fork popover, Adaptive difficulty pill, and **Review Key Moments** land in later phases.
+The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 6 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, **Plan**, and **Hint** on the Play tab. The chat composer is still absent until Phase 7. The Fork popover, Adaptive difficulty pill, and **Review Key Moments** land in later phases.
 
 ### CSRF on local HTTP
 
@@ -153,7 +156,7 @@ Browsers do not send `Sec-Fetch-Site` over plain `http://127.0.0.1`, so CSRF can
 
 ### Play without an LLM
 
-Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. **Plan mode** also works fully offline with no LLM: `POST /api/plan/legal` and `POST /api/plan/check` use deterministic Go + Stockfish templates only. Socratic Hints, Plan Chat, Lessons, and the other later-phase coaching surfaces are not in the app yet.
+Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. **Plan mode** works fully offline with no LLM: `POST /api/plan/legal` and `POST /api/plan/check` use deterministic Go + Stockfish templates only. **Plan coaching** (`POST /api/plan/coach`) and **Socratic hints** (`POST /api/hint`) also work offline: each level uses per-level deterministic templates, still verified in Go, with `fallback: true` and `fallback_reason` when the LLM is missing or after verification retry exhaustion. Plan Chat, Lessons, and the other later-phase conversational surfaces are not in the app yet.
 
 ## Plan mode (Phase 5)
 
@@ -167,9 +170,41 @@ On your turn, **Plan** opens a non-destructive sandbox on top of the live positi
 
 Plan JSON routes use the same **web** group CSRF rules as other Play POSTs: `credentials: "same-origin"` and `X-CSRF-TOKEN` from the page meta tag.
 
+## Plan coaching and Socratic hints (Phase 6)
+
+Phase 6 adds two Socratic surfaces on top of Phase 4–5 chess truth: progressive **plan coaching** after a plan check, and a standalone **Hint** control on the live game. Go + Stockfish supply every fact; the LLM only narrates verified payloads. Responses are **not streamed** — the server buffers the full reply, runs deterministic verification, then returns JSON. On verification failure the server retries the LLM **once** with the errors attached; if both attempts fail, it falls back to a labeled template (`fallback: true`, `fallback_reason`, structured `LogFallback` warning) before anything reaches the UI.
+
+### Progressive plan coaching
+
+After `POST /api/plan/check` returns a `plan_id`, the plan verdict card offers three user-triggered steps — **Nudge**, **Pointer**, and **Answer**. Each click calls `POST /api/plan/coach` with the current session `generation`, that `plan_id`, and `level` set to `nudge`, `pointer`, or `answer` (optional `model` overrides the session model).
+
+| Level | Better move in LLM prompt | User-facing goal |
+| --- | --- | --- |
+| **Nudge** | Withheld | Warm correction without naming the improvement |
+| **Pointer** | Withheld | Sharper direction, still no spoiler move |
+| **Answer** | Included | Names the better move and takeaway habit |
+
+`VerifyPlanOutput` blocks leaks at **Nudge** and **Pointer** (SAN, UCI, and equivalent phrasing) even if the model improvises. Offline or failed LLM paths use **per-level** `RenderPlanStepTemplate` text from Phase 5 plan-check facts — not the Phase 5 verdict `summary` — with the same verification where applicable. Successful **Answer** responses set `allow_answer: true` on the JSON and status snapshot. Coach steps stack in the rail and persist to `chat_messages` for resume.
+
+### Socratic Hint (Play footer)
+
+**Hint** lives on the Play footer (not in the header). It is **disabled while Plan mode is active**, when the game is inactive, or while the session is busy. Repeated **Hint** clicks advance levels 1 → 2 → 3 on the **current live FEN** via `POST /api/hint` with `generation` and `level` (1–3). A separate **Show me the answer** control posts `reveal_answer: true` (no `level`); the response includes the best move in plain English plus `best_san` / `best_uci` and sets `allow_answer: true`.
+
+`VerifySocraticHint` enforces **strict zero-leakage** before display: all top-3 MultiPV moves in notation, **all** top-3 destination squares anywhere in the text, candidate **player** piece names to move, and descriptive move phrasing are rejected. General safety questions and opponent piece mentions without banned squares are allowed. Hint level resets to 0 when `generation` or live FEN changes (move, undo, new game, load).
+
+Neither plan coaching nor hints mutate the mainline game or planning sandbox FEN.
+
+### Phase 6 API notes
+
+`POST /api/plan/coach` — body: `generation`, `plan_id`, `level` (`nudge` \| `pointer` \| `answer`), optional `model`. Response: `content`, `fallback`, `fallback_reason`, `attempts`, `allow_answer` (true after **Answer**).
+
+`POST /api/hint` — body: `generation`, `level` (1–3 when `reveal_answer` is false), optional `reveal_answer`, optional `model`. Hint response: `content`, `level`, `max_level` (3), `fallback`, `fallback_reason`, `attempts`, `allow_answer`. Reveal response: `reveal_answer: true`, `content`, `best_san`, `best_uci`, `allow_answer: true`.
+
+Stale `generation`, unknown `plan_id`, invalid level, or completed-game errors match the same patterns as other Play POSTs.
+
 ## LLM provider configuration
 
-Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Socratic Hints, Plan Chat, Lessons, and the rest of the conversational coaching UI land in later phases. Play (including Plan) remains usable offline with no LLM server: move coach uses deterministic templates when the provider is missing or fails, with `fallback: true` and `fallback_reason` in the JSON payload.
+Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Phase 6 adds non-streaming **plan coaching** and **Socratic hints** (each with Go verification, one retry, then templates). Plan Chat, Lessons, and the rest of the multi-turn conversational UI land in later phases. Play (including Plan, plan coaching, and hints) remains usable offline with no LLM server: missing provider or verification failure yields deterministic templates with `fallback: true` and `fallback_reason` in the JSON payload.
 
 Copy values into `.env` (see `.env.example`). Supported `LLM_API` values are `ollama`, `openai`, and `anthropic`. Any other value is rejected at configuration load.
 
@@ -279,7 +314,7 @@ LLM_TIMEOUT=180
 
 ## Verification
 
-Phase sign-off (through Phase 5) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+Phase sign-off (through Phase 6) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
 
 ```bash
 go vet ./...

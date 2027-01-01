@@ -65,6 +65,28 @@ func TestStatusJSONUsesEmptyArraysNotNull(t *testing.T) {
 	requireJSONArrayField(t, string(raw), frameMat["black_captured"], "history[0].material.black_captured")
 }
 
+func TestStatusJSONIncludesAllowAnswer(t *testing.T) {
+	store := openTestCoachStore(t)
+	s, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), engine.NewFakeOpponentEngine(), store, coachllm.NewFakeCoachLLM())
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	st, err := s.Status(context.Background())
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if st.AllowAnswer {
+		t.Fatal("expected allow_answer false initially")
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(raw), `"allow_answer":false`) {
+		t.Fatalf("missing allow_answer in status JSON: %s", raw)
+	}
+}
+
 func TestMaterialSnapshotStartingPositionJSONArrays(t *testing.T) {
 	mat, err := engine.MaterialSnapshot(coachstore.StandardStartFEN)
 	if err != nil {

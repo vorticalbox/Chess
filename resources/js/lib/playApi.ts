@@ -1,8 +1,11 @@
 import type {
     DrawResponse,
     GamesListResponse,
+    HintResponse,
     MoveResponse,
     PlanCheckResponse,
+    PlanCoachLevel,
+    PlanCoachResponse,
     PlanLegalResponse,
     PlayStatus,
     ProfileResponse,
@@ -49,6 +52,16 @@ export type PlayApiClient = {
         moves: string[],
         note?: string,
     ) => Promise<PlanCheckResponse>;
+    postPlanCoach: (
+        generation: number,
+        planId: string,
+        level: PlanCoachLevel,
+        model?: string,
+    ) => Promise<PlanCoachResponse>;
+    postHint: (
+        generation: number,
+        options: { level?: 1 | 2 | 3; revealAnswer?: boolean; model?: string },
+    ) => Promise<HintResponse>;
 };
 
 type FetchFn = typeof fetch;
@@ -134,6 +147,22 @@ export function createPlayApi(
             jsonPost<PlanLegalResponse>('/api/plan/legal', { generation, moves }),
         postPlanCheck: (generation, moves, note) =>
             jsonPost<PlanCheckResponse>('/api/plan/check', { generation, moves, note: note ?? '' }),
+        postPlanCoach: (generation, planId, level, model) =>
+            jsonPost<PlanCoachResponse>('/api/plan/coach', {
+                generation,
+                plan_id: planId,
+                level,
+                model: model ?? '',
+            }),
+        postHint: (generation, options) => {
+            const reveal = options.revealAnswer === true;
+            return jsonPost<HintResponse>('/api/hint', {
+                generation,
+                level: reveal ? 0 : (options.level ?? 1),
+                reveal_answer: reveal,
+                model: options.model ?? '',
+            });
+        },
     };
 }
 

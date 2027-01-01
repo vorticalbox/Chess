@@ -65,6 +65,8 @@ function verdictApi(): PlayApiClient {
             san_list: moves.length ? ['e4'] : [],
         })),
         postPlanCheck: vi.fn(async () => check),
+        postPlanCoach: vi.fn(),
+        postHint: vi.fn(),
     } as PlayApiClient;
 }
 

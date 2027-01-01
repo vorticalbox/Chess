@@ -95,6 +95,7 @@ type Status struct {
 	FEN            string                       `json:"fen"`
 	LegalMoves     map[string][]LegalMoveOption `json:"legal_moves"`
 	Generation     int64                        `json:"generation"`
+	AllowAnswer    bool                         `json:"allow_answer"`
 	HumanColor     string                       `json:"human_color"`
 	Status         string                       `json:"status"`
 	Result         *string                      `json:"result,omitempty"`
