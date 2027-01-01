@@ -92,8 +92,13 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 	if err != nil {
 		return PlanCoachResponse{}, err
 	}
+	effectiveAllow := allowAnswer || coachLevel == plancoach.LevelAnswer
+	visualFacts, err := plancoach.PlanFactsForVisualFilter(ctx, analysis, pos.FEN(), effectiveAllow, &facts)
+	if err != nil {
+		return PlanCoachResponse{}, fmt.Errorf("coachsession: plan coach visual facts: %w", err)
+	}
 	coachContent, uiActions := finalizePlanCoachContentAndVisuals(
-		pos, coachRes.Content, coachRes.ToolCalls, coachLevel, allowAnswer, facts, playerText, logger, coachRes.Fallback,
+		pos, coachRes.Content, coachRes.ToolCalls, coachLevel, allowAnswer, facts, visualFacts, playerText, logger, coachRes.Fallback,
 	)
 
 	uiJSON, err := marshalPlanCoachUI(planID, level, uiActions)

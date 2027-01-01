@@ -114,6 +114,7 @@ func finalizePlanCoachContentAndVisuals(
 	level plancoach.Level,
 	allowAnswer bool,
 	facts plancoach.PlanCoachFacts,
+	visualFacts *plancoach.PlanCoachFacts,
 	playerText string,
 	logger *slog.Logger,
 	fallback bool,
@@ -127,7 +128,11 @@ func finalizePlanCoachContentAndVisuals(
 		allowAnswer = true
 	}
 	effectiveAllow := allowAnswer || level == plancoach.LevelAnswer
-	visuals := resolveValidatedVisuals(pos, toolCalls, mode, effectiveAllow, &facts, nil, playerText, logger)
+	filterFacts := visualFacts
+	if filterFacts == nil {
+		filterFacts = &facts
+	}
+	visuals := resolveValidatedVisuals(pos, toolCalls, mode, effectiveAllow, filterFacts, nil, playerText, logger)
 	if strings.TrimSpace(content) == "" && len(visuals) > 0 {
 		content = displayedOnBoardProse
 	} else if len(visuals) == 0 {
