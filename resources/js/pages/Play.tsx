@@ -13,6 +13,7 @@ import PlayControls from '@/components/play/PlayControls';
 import PlayHeader from '@/components/play/PlayHeader';
 import PromotionPicker from '@/components/play/PromotionPicker';
 import SavedGamesDrawer from '@/components/play/SavedGamesDrawer';
+import ForkBanner from '@/components/play/ForkBanner';
 import MoveInspectPopover from '@/components/play/MoveInspectPopover';
 import { planBranchToCheckResponse } from '@/components/play/SavedPlanCard';
 import TopMoveStrip from '@/components/play/TopMoveStrip';
@@ -27,6 +28,7 @@ import { createAudioCuePlayer } from '@/lib/audioCues';
 import { defaultOrientation, type BoardOrientation } from '@/lib/boardCoords';
 import { materialForView } from '@/lib/playPreview';
 import type { PlayApiClient } from '@/lib/playApi';
+import { PlayApiError } from '@/lib/playApi';
 import type {
     LegalMoveOption,
     PlanBranch,
@@ -146,7 +148,9 @@ export default function Play(props: PlayPageProps) {
     const skipShowMeCancelRef = useRef(false);
     const [inspectPly, setInspectPly] = useState<number | null>(null);
     const [inspectAnchor, setInspectAnchor] = useState<HTMLElement | null>(null);
+    const [inspectParentBranchId, setInspectParentBranchId] = useState('main');
     const [inspectPlanId, setInspectPlanId] = useState<string | null>(null);
+    const [forkBusy, setForkBusy] = useState(false);
     const [savedPlanPreview, setSavedPlanPreview] = useState<PreviewState | null>(null);
     const planningActive = Boolean(planMode?.active);
     const showMeActive = showMe.active;
@@ -213,22 +217,52 @@ export default function Play(props: PlayPageProps) {
         historyPreview !== null && !showMeActive && !planningActive && !savedPlanPreviewActive;
 
     const activeBranchId = liveState.game.active_branch_id;
+    const forkPly = liveState.fork_ply ?? 0;
+    const sandboxLocked = liveState.sandbox_finished === true;
+    const inSandboxFork = activeBranchId !== 'main';
+    const activeForkLabel =
+        liveState.branches.find((b) => b.id === activeBranchId)?.label ?? 'Fork';
 
     const plansAtInspectPly = useMemo(() => {
         if (inspectPly === null) {
             return [];
         }
         return liveState.plans.filter(
-            (p) => p.ply_index === inspectPly && p.branch_id === activeBranchId,
+            (p) => p.ply_index === inspectPly && p.branch_id === inspectParentBranchId,
         );
-    }, [activeBranchId, inspectPly, liveState.plans]);
+    }, [inspectParentBranchId, inspectPly, liveState.plans]);
 
     const closeMoveInspect = useCallback(() => {
         setInspectPly(null);
         setInspectAnchor(null);
+        setInspectParentBranchId('main');
         setInspectPlanId(null);
         setSavedPlanPreview(null);
     }, []);
+
+    const runBranchMutation = useCallback(
+        async (call: (generation: number) => Promise<PlayStatus>) => {
+            setForkBusy(true);
+            setError(null);
+            const atRequest = generationRef.current;
+            try {
+                const status = await call(atRequest);
+                generationRef.current = status.generation;
+                await refreshStatus();
+                clearPreview();
+                closeMoveInspect();
+            } catch (err) {
+                if (err instanceof PlayApiError && err.status === 400) {
+                    setError('Session changed elsewhere — refresh the page.');
+                } else {
+                    setError(err instanceof Error ? err.message : 'Branch request failed');
+                }
+            } finally {
+                setForkBusy(false);
+            }
+        },
+        [clearPreview, closeMoveInspect, refreshStatus, setError],
+    );
 
     const backToLiveFromInspect = useCallback(() => {
         clearPreview();
@@ -247,6 +281,8 @@ export default function Play(props: PlayPageProps) {
 
     const boardDisabled =
         sessionBusy ||
+        forkBusy ||
+        sandboxLocked ||
         planBusy ||
         (!gameActive && !planningActive) ||
         (planningActive && (planBusy || Boolean(planMode?.stopReason))) ||
@@ -255,8 +291,11 @@ export default function Play(props: PlayPageProps) {
 
     const planButtonEnabled =
         gameActive &&
+        liveState.can_plan !== false &&
+        !sandboxLocked &&
         canEnterPlan(liveState) &&
         !sessionBusy &&
+        !forkBusy &&
         !planBusy &&
         previewPly === null &&
         !planningActive &&
@@ -272,6 +311,9 @@ export default function Play(props: PlayPageProps) {
     const hintControlDisabled =
         planningActive ||
         sessionBusy ||
+        forkBusy ||
+        sandboxLocked ||
+        liveState.can_hint === false ||
         hintBusy ||
         planCoachBusy ||
         chatBusy ||
@@ -279,7 +321,12 @@ export default function Play(props: PlayPageProps) {
         hintDisabledBase;
 
     const planChatDisabled =
-        !gameActive || sessionBusy || planningActive || showMeActive || chatBusy;
+        !gameActive ||
+        sandboxLocked ||
+        sessionBusy ||
+        planningActive ||
+        showMeActive ||
+        chatBusy;
 
     const handlePlanCoach = useCallback(
         async (level: PlanCoachLevel) => {
@@ -546,12 +593,15 @@ export default function Play(props: PlayPageProps) {
                     activePly={previewPly ?? livePly}
                     livePly={livePly}
                     activeBranchId={activeBranchId}
+                    branches={liveState.branches}
+                    forkPly={forkPly}
                     plans={liveState.plans}
-                    onSelectPly={(ply, anchor) => {
+                    onSelectPly={(ply, anchor, parentBranchId) => {
                         if (!planningActive && !showMeActive) {
                             setPreviewPly(ply);
                             setInspectPly(ply);
                             setInspectAnchor(anchor);
+                            setInspectParentBranchId(parentBranchId);
                             setInspectPlanId(null);
                             setSavedPlanPreview(null);
                         }
@@ -560,13 +610,22 @@ export default function Play(props: PlayPageProps) {
                         clearPreview();
                         closeMoveInspect();
                     }}
+                    onReturnToMainline={() => {
+                        void runBranchMutation((generation) => api.postBranchSwitch(generation, 'main'));
+                    }}
+                    onSwitchBranch={(branchId) => {
+                        void runBranchMutation((generation) => api.postBranchSwitch(generation, branchId));
+                    }}
                 />
                 <MoveInspectPopover
-                    open={inspectPly !== null && plansAtInspectPly.length > 0}
+                    open={inspectPly !== null}
                     anchorEl={inspectAnchor}
                     ply={inspectPly ?? 0}
+                    parentBranchId={inspectParentBranchId}
+                    branches={liveState.branches}
                     plans={plansAtInspectPly}
                     selectedPlanId={inspectPlanId}
+                    forkBusy={forkBusy}
                     onSelectPlan={(planId) => {
                         const plan = plansAtInspectPly.find((p) => p.id === planId);
                         if (plan) {
@@ -579,6 +638,25 @@ export default function Play(props: PlayPageProps) {
                         setSavedPlanPreview(null);
                     }}
                     onBackToLive={backToLiveFromInspect}
+                    onForkFromHere={(label) => {
+                        if (inspectPly === null) {
+                            return;
+                        }
+                        void runBranchMutation((generation) =>
+                            api.postBranchFork(
+                                generation,
+                                inspectParentBranchId,
+                                inspectPly,
+                                label || 'Fork',
+                            ),
+                        );
+                    }}
+                    onSwitchToFork={(branchId) => {
+                        void runBranchMutation((generation) => api.postBranchSwitch(generation, branchId));
+                    }}
+                    onDeleteFork={(branchId) => {
+                        void runBranchMutation((generation) => api.postBranchDelete(generation, branchId));
+                    }}
                 />
             </div>
 
@@ -590,6 +668,9 @@ export default function Play(props: PlayPageProps) {
 
             <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
                 <section aria-label="Board zone" className="flex flex-col gap-2">
+                    {inSandboxFork && !planningActive ? (
+                        <ForkBanner activeLabel={activeForkLabel} />
+                    ) : null}
                     {planningActive ? (
                         <PlanningBanner
                             stopReason={planMode?.stopReason ?? null}
@@ -642,10 +723,10 @@ export default function Play(props: PlayPageProps) {
                         />
                     ) : null}
                     <PlayControls
-                        undoEnabled={liveState.undo_enabled}
-                        canOfferDraw={liveState.can_offer_draw}
-                        gameActive={gameActive}
-                        busy={sessionBusy}
+                        undoEnabled={liveState.undo_enabled && !sandboxLocked}
+                        canOfferDraw={liveState.can_offer_draw && !sandboxLocked}
+                        gameActive={gameActive && !sandboxLocked}
+                        busy={sessionBusy || forkBusy}
                         planEnabled={planButtonEnabled}
                         planningActive={planningActive}
                         hintDisabled={hintControlDisabled}

@@ -112,6 +112,9 @@ function playApi(): PlayApiClient {
         postPlanCoach: vi.fn(),
         postHint: vi.fn(),
         postPlanChat: vi.fn(),
+        postBranchFork: vi.fn(),
+        postBranchSwitch: vi.fn(),
+        postBranchDelete: vi.fn(),
     } as PlayApiClient;
 }
 
@@ -137,12 +140,17 @@ describe('MoveInspectPopover', () => {
                 open
                 anchorEl={anchor}
                 ply={11}
+                parentBranchId="main"
+                branches={[]}
                 plans={[mockPlan(), mockPlan({ id: 'plan-b', note: 'second idea', holds: 1, break_ply: null })]}
                 selectedPlanId={null}
                 onSelectPlan={vi.fn()}
                 onShowMe={vi.fn()}
                 onBackToList={vi.fn()}
                 onBackToLive={vi.fn()}
+                onForkFromHere={vi.fn()}
+                onSwitchToFork={vi.fn()}
+                onDeleteFork={vi.fn()}
             />,
         );
         expect(screen.getByTestId('saved-plan-list')).toBeInTheDocument();
@@ -161,12 +169,17 @@ describe('MoveInspectPopover', () => {
                 open
                 anchorEl={anchor}
                 ply={11}
+                parentBranchId="main"
+                branches={[]}
                 plans={[plan]}
                 selectedPlanId={plan.id}
                 onSelectPlan={vi.fn()}
                 onShowMe={onShowMe}
                 onBackToList={vi.fn()}
                 onBackToLive={vi.fn()}
+                onForkFromHere={vi.fn()}
+                onSwitchToFork={vi.fn()}
+                onDeleteFork={vi.fn()}
             />,
         );
         fireEvent.click(screen.getByTestId('plan-show-me'));
