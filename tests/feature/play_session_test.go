@@ -89,6 +89,7 @@ func TestThreefoldCompletesOnMove(t *testing.T) {
 	st := getStatus(t, client)
 	res := postMove(t, client, st.Generation, "f3g1")
 	assertCompletedTermination(t, res.Status, "threefold")
+	assertHTTPConflictCompleted(t, client, res.Status.Generation)
 }
 
 func TestPawnPromotionUCI(t *testing.T) {
@@ -263,13 +264,17 @@ func TestGetProfileReturnsLearnerSummary(t *testing.T) {
 	}, ""); err != nil {
 		t.Fatalf("create completed: %v", err)
 	}
-	kind := coachstore.MetricKindPlanCheck
+	planPly := int64(2)
+	if err := svc.Store.RecordCoachingMetric(ctx, &coachstore.CoachingMetric{
+		GameID: "prof-completed", Kind: coachstore.MetricKindPlanCheck, Ply: &planPly, CreatedAt: now,
+	}); err != nil {
+		t.Fatalf("plan_check metric: %v", err)
+	}
 	if err := svc.Store.RecordCoachingMetric(ctx, &coachstore.CoachingMetric{
 		GameID: "prof-completed", Kind: coachstore.MetricKindGameSummary, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("summary metric: %v", err)
 	}
-	_ = kind
 	st := getStatus(t, client)
 	res := postMove(t, client, st.Generation, "e2e4")
 	ply := res.Grade.Ply
@@ -285,6 +290,9 @@ func TestGetProfileReturnsLearnerSummary(t *testing.T) {
 	}
 	if prof.CompletedGames < 1 || prof.ActiveGames < 1 || prof.MoveGradeMetrics < 1 {
 		t.Fatalf("counts: completed=%d active=%d move_grade=%d", prof.CompletedGames, prof.ActiveGames, prof.MoveGradeMetrics)
+	}
+	if prof.PlanCheckMetrics < 1 || prof.GameSummaryMetrics < 1 {
+		t.Fatalf("counts: plan_check=%d game_summary=%d", prof.PlanCheckMetrics, prof.GameSummaryMetrics)
 	}
 }
 

@@ -12,9 +12,8 @@ func TestPlayPostRequiresCSRFWithoutSecFetchSite(t *testing.T) {
 		"color":      "white",
 		"level":      "beginner",
 	}
-	client.WithHeader("Sec-Fetch-Site", "cross-site").
-		PostJSON("/api/new_game", body).
-		AssertForbidden()
+	assertForbiddenCSRF(t, client.WithHeader("Sec-Fetch-Site", "cross-site").
+		PostJSON("/api/new_game", body))
 
 	postWithCSRF(t, client, "/api/new_game", body).AssertOK()
 }

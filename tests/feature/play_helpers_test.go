@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,6 +21,27 @@ import (
 	"github.com/vorticalbox/chess/services"
 	"github.com/vorticalbox/chess/tests"
 )
+
+var inertiaPageScript = regexp.MustCompile(`(?is)<script\s(?:[^>]*\s)?data-page(?:[\s=][^>]*)?>(.*?)</script>`)
+
+func inertiaPlayStatus(t *testing.T, res *webtest.Response) coachsession.Status {
+	t.Helper()
+	match := inertiaPageScript.FindStringSubmatch(res.Body)
+	if match == nil {
+		t.Fatal("response is not an Inertia page")
+	}
+	var page struct {
+		Props json.RawMessage `json:"props"`
+	}
+	if err := json.Unmarshal([]byte(match[1]), &page); err != nil {
+		t.Fatalf("decode Inertia page JSON: %v", err)
+	}
+	var st coachsession.Status
+	if err := json.Unmarshal(page.Props, &st); err != nil {
+		t.Fatalf("decode play status props: %v", err)
+	}
+	return st
+}
 
 func sharedCoachDBEnv(t *testing.T) laraveltest.Option {
 	t.Helper()
@@ -173,6 +195,9 @@ func assertPlaySnapshotFields(t *testing.T, st coachsession.Status) {
 	}
 	if st.Model == "" || st.LLMAPI == "" {
 		t.Fatalf("missing runtime model/llm_api: model=%q llm=%q", st.Model, st.LLMAPI)
+	}
+	if st.StockfishPath == "" && st.StockfishFound {
+		t.Fatal("stockfish_found without stockfish_path")
 	}
 	if st.CoachingCards == nil {
 		t.Fatal("coaching_cards should be non-nil slice")
