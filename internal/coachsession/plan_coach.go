@@ -73,7 +73,7 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 		coachModel = s.model
 	}
 	allowAnswer := s.allowAnswer
-	playerText := s.chatPlayerMentionTextLocked()
+	playerText := planCoachPlayerMentionText(s.chatPlayerMentionTextLocked(), entry.Result)
 	s.mu.Unlock()
 
 	facts, err := s.lookupOrBuildPlanCoachFacts(ctx, generation, planID, analysis)

@@ -11,6 +11,7 @@ import (
 	"github.com/vorticalbox/chess/internal/coachuitools"
 	"github.com/vorticalbox/chess/internal/planchat"
 	"github.com/vorticalbox/chess/internal/plancoach"
+	"github.com/vorticalbox/chess/internal/plancheck"
 	"github.com/vorticalbox/chess/internal/socratichint"
 )
 
@@ -58,6 +59,34 @@ func marshalSocraticHintUI(level int, reveal bool, visualActions []coachuitools.
 		return "", err
 	}
 	return string(raw), nil
+}
+
+// planCoachPlayerMentionText builds open_fork mention grounding for plan coaching:
+// saved plan SAN/UCI moves (board-submitted) plus optional chat user turns.
+func planCoachPlayerMentionText(chatText string, result plancheck.Result) string {
+	var parts []string
+	if plan := savedPlanMovesMentionText(result); plan != "" {
+		parts = append(parts, plan)
+	}
+	if chat := strings.TrimSpace(chatText); chat != "" {
+		parts = append(parts, chat)
+	}
+	return strings.Join(parts, " ")
+}
+
+func savedPlanMovesMentionText(result plancheck.Result) string {
+	var b strings.Builder
+	for _, p := range result.Plies {
+		if san := strings.TrimSpace(p.SAN); san != "" {
+			b.WriteString(san)
+			b.WriteByte(' ')
+		}
+		if uci := strings.TrimSpace(p.UCI); uci != "" {
+			b.WriteString(uci)
+			b.WriteByte(' ')
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func finalizePlanChatContentAndVisuals(
