@@ -177,6 +177,39 @@ describe('MoveInspectPopover', () => {
 describe('Saved plan integration on Play', () => {
     afterEach(() => cleanup());
 
+    it('shows ply-0 amber dot, opens popover, and reopens from plan.start_fen', async () => {
+        const plan = mockPlan({
+            ply_index: 0,
+            start_fen: BRANCH_ROOT_FEN,
+            result_json: mockResultJson({ anchor_ply: 0, start_fen: BRANCH_ROOT_FEN }),
+        });
+        const history: HistoryFrame[] = [{ fen: BRANCH_ROOT_FEN, ply: 0, material: emptyMaterial }];
+        history.push({
+            fen: 'after-e4',
+            ply: 1,
+            san: 'e4',
+            material: emptyMaterial,
+        });
+        const status = mockPlayStatus({
+            fen: 'live-2',
+            history,
+            plans: [plan],
+            game: { ...mockPlayStatus().game, active_branch_id: 'main' },
+        });
+        render(<Play {...status} api={playApi()} />);
+
+        expect(screen.getByTestId('saved-plan-dot-0')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('move-ply-0'));
+        expect(screen.getByTestId('move-inspect-popover')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId(`saved-plan-item-${plan.id}`));
+        await waitFor(() => expect(screen.getByTestId('saved-plan-card-plan-a')).toBeInTheDocument());
+        await waitFor(() =>
+            expect(screen.getByTestId('saved-plan-preview-pill')).toHaveTextContent('ply 0'),
+        );
+        const pill = screen.getByTestId('saved-plan-preview-pill');
+        expect(pill.getAttribute('data-preview-fen')).toBe(BRANCH_ROOT_FEN);
+    });
+
     it('shows amber dot, opens popover, and reopens from plan.start_fen', async () => {
         const plan = mockPlan();
         const status = statusWithPlan(plan);
