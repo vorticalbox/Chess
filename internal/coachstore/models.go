@@ -101,6 +101,7 @@ type CoachingMetric struct {
 
 	ID         int64   `json:"id"`
 	GameID     string  `json:"game_id"`
+	BranchID   string  `json:"branch_id" db:",default"`
 	CreatedAt  string  `json:"created_at"`
 	Kind       string  `json:"kind"`
 	Ply        *int64  `json:"ply"`

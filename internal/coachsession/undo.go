@@ -75,19 +75,19 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 	gameID := s.loaded.Game.ID
 	newLength := int64(newLen)
 	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
-	if err := s.store.DeleteChatMessagesAfterPly(ctx, gameID, newLength); err != nil {
+	if err := s.store.DeleteChatMessagesAfterPly(ctx, gameID, branchID, newLength); err != nil {
 		return Status{}, err
 	}
 	if err := s.store.DeletePlanBranchesAfterPly(ctx, gameID, branchID, newLength); err != nil {
 		return Status{}, err
 	}
-	if err := s.store.DeleteCoachingMetricsAfterPly(ctx, gameID, newLength); err != nil {
+	if err := s.store.DeleteCoachingMetricsAfterPly(ctx, gameID, branchID, newLength); err != nil {
 		return Status{}, err
 	}
 
 	filteredChat := s.loaded.Chat[:0]
 	for _, msg := range s.loaded.Chat {
-		if msg.PlyIndex <= newLength {
+		if msg.BranchID != branchID || msg.PlyIndex <= newLength {
 			filteredChat = append(filteredChat, msg)
 		}
 	}
@@ -103,7 +103,8 @@ func (s *ChessCoachSession) Undo(ctx context.Context, generation int64) (Status,
 
 	filteredMetrics := s.metrics[:0]
 	for _, m := range s.metrics {
-		if m.Ply == nil || *m.Ply <= newLength {
+		mBranch := metricBranchID(m)
+		if mBranch != branchID || m.Ply == nil || *m.Ply <= newLength {
 			filteredMetrics = append(filteredMetrics, m)
 		}
 	}

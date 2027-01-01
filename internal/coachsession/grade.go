@@ -55,8 +55,13 @@ func (s *ChessCoachSession) persistGradeMetric(ctx context.Context, ply int64, g
 	}
 	code := grade.Code
 	loss := int64(grade.LossCP)
+	branchID := s.loaded.Game.ActiveBranchID
+	if branchID == "" {
+		branchID = coachstore.MainBranchID
+	}
 	metric := &coachstore.CoachingMetric{
 		GameID:     s.loaded.Game.ID,
+		BranchID:   branchID,
 		Kind:       coachstore.MetricKindMoveGrade,
 		Ply:        &ply,
 		LossCP:     &loss,
@@ -71,10 +76,33 @@ func (s *ChessCoachSession) persistGradeMetric(ctx context.Context, ply int64, g
 	return nil
 }
 
-func metricDetailAtPly(metrics []coachstore.CoachingMetric, ply int64) (gradeDetail, engine.MoveGrade, bool) {
+func metricBranchID(m coachstore.CoachingMetric) string {
+	if m.BranchID == "" {
+		return coachstore.MainBranchID
+	}
+	return m.BranchID
+}
+
+func (s *ChessCoachSession) coachCardBranchAtPly(ply int64) string {
+	forkPly := s.activeForkPly()
+	onFork := !s.onMainlineBranch()
+	activeID := s.loaded.Game.ActiveBranchID
+	if activeID == "" {
+		activeID = coachstore.MainBranchID
+	}
+	return s.historyFrameBranchID(int(ply), forkPly, onFork, activeID)
+}
+
+func metricDetailAtPly(metrics []coachstore.CoachingMetric, ply int64, branchID string) (gradeDetail, engine.MoveGrade, bool) {
+	if branchID == "" {
+		branchID = coachstore.MainBranchID
+	}
 	for i := len(metrics) - 1; i >= 0; i-- {
 		m := metrics[i]
 		if m.Kind != coachstore.MetricKindMoveGrade || m.Ply == nil || *m.Ply != ply {
+			continue
+		}
+		if metricBranchID(m) != branchID {
 			continue
 		}
 		var detail gradeDetail

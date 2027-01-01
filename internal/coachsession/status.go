@@ -295,6 +295,9 @@ func (s *ChessCoachSession) mergeCoachCards() []CoachCard {
 			continue
 		}
 		ply := *m.Ply
+		if metricBranchID(m) != s.coachCardBranchAtPly(ply) {
+			continue
+		}
 		card := byPly[ply]
 		if card == nil {
 			card = &CoachCard{PlyIndex: ply}
@@ -322,6 +325,13 @@ func (s *ChessCoachSession) mergeCoachCards() []CoachCard {
 			continue
 		}
 		ply := msg.PlyIndex
+		msgBranch := msg.BranchID
+		if msgBranch == "" {
+			msgBranch = coachstore.MainBranchID
+		}
+		if msgBranch != s.coachCardBranchAtPly(ply) {
+			continue
+		}
 		card := byPly[ply]
 		if card == nil {
 			card = &CoachCard{PlyIndex: ply}

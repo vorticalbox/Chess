@@ -22,20 +22,16 @@ func (s *ChessCoachSession) MoveCoach(ctx context.Context, generation int64, ply
 		s.mu.Unlock()
 		return CoachCard{}, fmt.Errorf("coachsession: invalid ply %d", ply)
 	}
-	detail, grade, ok := metricDetailAtPly(s.metrics, ply)
+	cardBranch := s.coachCardBranchAtPly(ply)
+	detail, grade, ok := metricDetailAtPly(s.metrics, ply, cardBranch)
 	if !ok {
 		s.mu.Unlock()
 		return CoachCard{}, fmt.Errorf("coachsession: no grade for ply %d", ply)
 	}
 	uci, _ := playedMoveFromHistory(s.history, ply)
-	branch := activeBranch(s.loaded)
-	startFEN := branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
 	gameID := s.loaded.Game.ID
-	branchID := s.loaded.Game.ActiveBranchID
-	before, after, err := positionBeforeAfter(startFEN, s.history, ply)
+	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
+	before, after, err := positionBeforeAfter(s.gameStartFEN(), s.history, ply)
 	if err != nil {
 		s.mu.Unlock()
 		return CoachCard{}, err
@@ -74,7 +70,7 @@ func (s *ChessCoachSession) MoveCoach(ctx context.Context, generation int64, ply
 	if ply <= 0 || int(ply) > len(s.history) {
 		return CoachCard{}, fmt.Errorf("coachsession: invalid ply %d", ply)
 	}
-	detail, grade, ok = metricDetailAtPly(s.metrics, ply)
+	detail, grade, ok = metricDetailAtPly(s.metrics, ply, cardBranch)
 	if !ok {
 		return CoachCard{}, fmt.Errorf("coachsession: no grade for ply %d", ply)
 	}
