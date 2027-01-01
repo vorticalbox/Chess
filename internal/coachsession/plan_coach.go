@@ -45,6 +45,10 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 		s.mu.Unlock()
 		return PlanCoachResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return PlanCoachResponse{}, err
+	}
 	entry, ok := s.planCache[planID]
 	if !ok || entry.Generation != generation {
 		s.mu.Unlock()

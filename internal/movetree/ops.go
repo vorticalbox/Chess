@@ -120,6 +120,11 @@ func (t *MoveTree) collectDescendants(root string) []string {
 	return out
 }
 
+// CollectDescendants returns root and every descendant fork id.
+func (t *MoveTree) CollectDescendants(root string) []string {
+	return t.collectDescendants(root)
+}
+
 // AppendMove appends a UCI move to the active branch history (main or fork).
 func (t *MoveTree) AppendMove(uci string) error {
 	active := t.Active()

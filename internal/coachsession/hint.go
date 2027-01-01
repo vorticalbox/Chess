@@ -62,6 +62,10 @@ func (s *ChessCoachSession) socraticHintLevel(ctx context.Context, generation in
 		s.mu.Unlock()
 		return HintResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return HintResponse{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		s.mu.Unlock()
@@ -150,6 +154,10 @@ func (s *ChessCoachSession) socraticHintReveal(ctx context.Context, generation i
 		s.mu.Unlock()
 		return HintResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return HintResponse{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		s.mu.Unlock()
@@ -219,11 +227,7 @@ func (s *ChessCoachSession) socraticHintReveal(ctx context.Context, generation i
 }
 
 func hintSessionContext(s *ChessCoachSession) (startFEN, branchID, gameID string, plyIndex int) {
-	branch := activeBranch(s.loaded)
-	startFEN = branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
+	startFEN = s.gameStartFEN()
 	branchID = chatBranchID(s.loaded.Game.ActiveBranchID)
 	gameID = s.loaded.Game.ID
 	return startFEN, branchID, gameID, len(s.history)

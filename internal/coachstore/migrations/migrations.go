@@ -7,4 +7,5 @@ import "go.laravel.com/db"
 // must not be added to database/migrations.
 var All = []db.Migration{
 	{Name: "0001_01_01_000000_create_coach_tables", Run: createCoachTables},
+	{Name: "0002_01_01_000000_add_game_branch_outcome", Run: addGameBranchOutcome},
 }

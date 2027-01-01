@@ -1,6 +1,8 @@
 package coachsession
 
 import (
+	"context"
+
 	"github.com/corentings/chess/v3"
 
 	"github.com/vorticalbox/chess/internal/coachstore"
@@ -23,7 +25,7 @@ func (s *ChessCoachSession) applyAutomaticDrawClaims() bool {
 	return s.chessGame.Outcome() != chess.NoOutcome
 }
 
-func (s *ChessCoachSession) syncCompletionFromChess() {
+func (s *ChessCoachSession) syncCompletionFromChess(ctx context.Context) {
 	if s.chessGame == nil {
 		return
 	}
@@ -33,6 +35,11 @@ func (s *ChessCoachSession) syncCompletionFromChess() {
 	}
 	result := outcome.String()
 	term := terminationFromMethod(s.chessGame.Method())
+	if !s.onMainlineBranch() {
+		s.sandboxFinished = true
+		_ = s.persistForkOutcomeLocked(ctx, result, term)
+		return
+	}
 	s.loaded.Game.Status = coachstore.GameStatusCompleted
 	s.loaded.Game.Result = &result
 	s.loaded.Game.Termination = &term

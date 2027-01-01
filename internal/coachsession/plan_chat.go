@@ -51,6 +51,10 @@ func (s *ChessCoachSession) PlanChat(
 		s.mu.Unlock()
 		return PlanChatResponse{}, ErrGameCompleted
 	}
+	if err := s.rejectIfSandboxFinishedLocked(); err != nil {
+		s.mu.Unlock()
+		return PlanChatResponse{}, err
+	}
 	pos := s.currentPosition()
 	if pos == nil {
 		s.mu.Unlock()

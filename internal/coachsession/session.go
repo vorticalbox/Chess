@@ -15,6 +15,7 @@ import (
 	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/coachstore"
 	"github.com/vorticalbox/chess/internal/engine"
+	"github.com/vorticalbox/chess/internal/movetree"
 )
 
 const coachModeMove = "move_coach"
@@ -53,6 +54,9 @@ type ChessCoachSession struct {
 
 	allowAnswer bool
 	hintCache   map[string]cachedHintEntry
+
+	moveTree        *movetree.MoveTree
+	sandboxFinished bool
 }
 
 // NewChessCoachSession resumes the latest active game or creates a default
@@ -159,16 +163,21 @@ func (s *ChessCoachSession) hydrate(ctx context.Context, loaded *coachstore.Load
 	if loaded == nil {
 		return fmt.Errorf("coachsession: nil loaded game")
 	}
-	branch := activeBranch(loaded)
-	startFEN := branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
+	s.loaded = loaded
+	s.moveTree = nil
+	if err := s.reloadMoveTreeFromLoaded(); err != nil {
+		return err
 	}
-	history, err := parseHistoryJSON(branch.HistoryJSON)
+	activeID := loaded.Game.ActiveBranchID
+	if activeID == "" {
+		activeID = coachstore.MainBranchID
+	}
+	history, err := s.moveTree.FullHistory(activeID)
 	if err != nil {
 		return err
 	}
-	game, err := buildChessGame(startFEN, history)
+	gameStart := s.gameStartFEN()
+	game, err := buildChessGame(gameStart, history)
 	if err != nil {
 		return err
 	}
@@ -178,13 +187,14 @@ func (s *ChessCoachSession) hydrate(ctx context.Context, loaded *coachstore.Load
 		return err
 	}
 
-	s.loaded = loaded
 	s.metrics = metrics
 	s.chessGame = game
 	s.history = history
 	s.humanColor = parseHumanColor(loaded.Game.HumanColor)
 	s.level = loaded.Game.LevelKey
-	s.humanMoveCount = countHumanPlies(history, s.humanColor, startFEN)
+	s.humanMoveCount = countHumanPlies(history, s.humanColor, gameStart)
+	s.sandboxFinished = false
+	s.refreshSandboxFinishedLocked()
 	s.planCache = nil
 	s.planCacheOrder = nil
 	s.seedChatContextFromLoaded()

@@ -50,6 +50,8 @@ type GameBranch struct {
 	StartFEN         string  `json:"start_fen"`
 	RootMovesUCIJSON string  `json:"root_moves_uci_json" db:"root_moves_uci_json"`
 	HistoryJSON      string  `json:"history_json"`
+	Result           *string `json:"result,omitempty"`
+	Termination      *string `json:"termination,omitempty"`
 }
 
 func (GameBranch) TableName() string { return "game_branches" }

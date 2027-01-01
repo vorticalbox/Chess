@@ -64,27 +64,41 @@ func (s *ChessCoachSession) statusSnapshot(ctx context.Context) (Status, error) 
 		checkSquare = kingSquare(pos)
 	}
 
+	forkPly, mainlinePrefix, sandboxResult, sandboxTerm := s.statusForkFields()
+
+	canInteract := s.isActive() && isHumanTurn(pos, s.humanColor) && !s.sandboxFinished
+	undo := s.undoEnabled() && !s.sandboxFinished
+	canPlan := canInteract
+	canOffer := s.canOfferDraw() && !s.sandboxFinished
+	canHint := canInteract
+
 	return Status{
-		FEN:            fen,
-		LegalMoves:     LegalMoveMap(pos),
-		Generation:     s.generation,
-		AllowAnswer:    s.allowAnswer,
-		HumanColor:     humanColorString(s.humanColor),
-		Status:         g.Status,
-		Result:         g.Result,
-		Termination:    g.Termination,
-		Material:       material,
-		BoardEval:      boardEval,
-		Game:           gameMeta,
-		History:        history,
-		CoachingCards:  cards,
-		Branches:       cloneSlice(s.loaded.Branches),
-		Plans:          cloneSlice(s.loaded.Plans),
-		Chat:           cloneSlice(s.loaded.Chat),
-		UndoEnabled:    s.undoEnabled(),
-		CanOfferDraw:   s.canOfferDraw(),
-		CanPlan:        s.isActive() && isHumanTurn(pos, s.humanColor),
-		LastMove:       lastMove,
+		FEN:                fen,
+		LegalMoves:         LegalMoveMap(pos),
+		Generation:         s.generation,
+		AllowAnswer:        s.allowAnswer,
+		HumanColor:         humanColorString(s.humanColor),
+		Status:             g.Status,
+		Result:             g.Result,
+		Termination:        g.Termination,
+		Material:           material,
+		BoardEval:          boardEval,
+		Game:               gameMeta,
+		ForkPly:            forkPly,
+		MainlinePrefix:     mainlinePrefix,
+		History:            history,
+		SandboxFinished:    s.sandboxFinished && !s.onMainlineBranch(),
+		SandboxResult:      sandboxResult,
+		SandboxTermination: sandboxTerm,
+		CoachingCards:      cards,
+		Branches:           cloneSlice(s.loaded.Branches),
+		Plans:              cloneSlice(s.loaded.Plans),
+		Chat:               cloneSlice(s.loaded.Chat),
+		UndoEnabled:        undo,
+		CanOfferDraw:       canOffer,
+		CanPlan:            canPlan,
+		CanHint:            canHint,
+		LastMove:           lastMove,
 		CheckSquare:    checkSquare,
 		LLMAPI:         s.runtime.LLMAPI,
 		DefaultModel:   defaultModel,
@@ -138,20 +152,25 @@ func (s *ChessCoachSession) evaluateBoardEval(ctx context.Context, pos *chess.Po
 }
 
 func (s *ChessCoachSession) buildHistoryFrames(humanIsWhite bool) ([]HistoryFrame, *LastMove, error) {
-	branch := activeBranch(s.loaded)
-	startFEN := branch.StartFEN
-	if startFEN == "" {
-		startFEN = coachstore.StandardStartFEN
-	}
+	startFEN := s.gameStartFEN()
 	pos, err := chess.ParseFEN(startFEN)
 	if err != nil {
 		return nil, nil, err
 	}
+	forkPly := s.activeForkPly()
+	activeID := s.loaded.Game.ActiveBranchID
+	if activeID == "" {
+		activeID = coachstore.MainBranchID
+	}
+	onFork := !s.onMainlineBranch()
+
 	frames := make([]HistoryFrame, 0, len(s.history)+1)
 	startMat, _ := engine.MaterialSnapshot(startFEN)
 	frames = append(frames, HistoryFrame{
 		Ply:      0,
 		FEN:      startFEN,
+		Role:     frameRole(0, forkPly, onFork),
+		BranchID: frameBranchID(0, forkPly, onFork, activeID),
 		Material: materialJSON(startMat, humanIsWhite),
 	})
 	codec := chess.UCI()
@@ -168,19 +187,59 @@ func (s *ChessCoachSession) buildHistoryFrames(humanIsWhite bool) ([]HistoryFram
 		mat, _ := engine.MaterialSnapshot(fen)
 		from := move.From().String()
 		to := move.To().String()
+		ply := i + 1
 		frames = append(frames, HistoryFrame{
-			Ply:      i + 1,
+			Ply:      ply,
 			FEN:      fen,
 			SAN:      sanText,
 			UCI:      uci,
 			From:     from,
 			To:       to,
+			Role:     frameRole(ply, forkPly, onFork),
+			BranchID: frameBranchID(ply, forkPly, onFork, activeID),
 			Material: materialJSON(mat, humanIsWhite),
 		})
 		last = &LastMove{From: from, To: to, UCI: uci, SAN: sanText}
 		pos = next
 	}
 	return frames, last, nil
+}
+
+func frameRole(ply, forkPly int, onFork bool) string {
+	if onFork && ply <= forkPly {
+		return "prefix"
+	}
+	return "live"
+}
+
+func frameBranchID(ply, forkPly int, onFork bool, activeID string) string {
+	if onFork && ply <= forkPly {
+		return coachstore.MainBranchID
+	}
+	return activeID
+}
+
+func (s *ChessCoachSession) statusForkFields() (int, []HistoryFrame, *string, *string) {
+	forkPly := s.activeForkPly()
+	prefix := make([]HistoryFrame, 0)
+	if !s.onMainlineBranch() {
+		humanIsWhite := s.humanColor == chess.White
+		frames, _, err := s.buildHistoryFrames(humanIsWhite)
+		if err == nil && forkPly+1 <= len(frames) {
+			prefix = append(prefix, frames[:forkPly+1]...)
+			for i := range prefix {
+				prefix[i].Role = "prefix"
+				prefix[i].BranchID = coachstore.MainBranchID
+			}
+		}
+	}
+	var sandboxResult, sandboxTerm *string
+	if !s.onMainlineBranch() {
+		row := activeBranch(s.loaded)
+		sandboxResult = row.Result
+		sandboxTerm = row.Termination
+	}
+	return forkPly, prefix, sandboxResult, sandboxTerm
 }
 
 func kingSquare(pos *chess.Position) string {

@@ -33,6 +33,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	api.Post("/plan/coach", play.PlanCoach)
 	api.Post("/plan/chat", play.PlanChat)
 	api.Post("/hint", play.Hint)
+	api.Post("/branch/fork", play.BranchFork)
+	api.Post("/branch/switch", play.BranchSwitch)
+	api.Post("/branch/delete", play.BranchDelete)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

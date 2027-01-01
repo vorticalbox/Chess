@@ -39,7 +39,7 @@ func TestStatusJSONUsesEmptyArraysNotNull(t *testing.T) {
 	}
 
 	for _, key := range []string{
-		"models", "history", "coaching_cards", "branches", "plans", "chat", "levels",
+		"models", "history", "coaching_cards", "branches", "plans", "chat", "levels", "mainline_prefix",
 	} {
 		requireJSONArrayField(t, string(raw), doc[key], key)
 	}
