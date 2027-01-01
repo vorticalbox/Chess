@@ -184,6 +184,26 @@ func TestAllowAnswerResetsOnMove(t *testing.T) {
 	}
 }
 
+func TestHintOfflineFallbackVisuals(t *testing.T) {
+	client := newPlayClient(t)
+	gen, _, planID := ng4PlusPlanSetup(t, client)
+	_ = planID
+	res := postHint(t, client, gen, 1, false)
+	if !res.Fallback || res.FallbackReason == "" {
+		t.Fatalf("expected offline fallback: %+v", res)
+	}
+	assertNg4ThreatUIActions(t, res.UIActions)
+}
+
+func TestHintResponseIncludesUIActions(t *testing.T) {
+	client := newPlayClient(t)
+	st := getStatus(t, client)
+	res := postHint(t, client, st.Generation, 1, false)
+	if res.UIActions == nil {
+		t.Fatal("ui_actions field missing from hint response")
+	}
+}
+
 func TestHintCompletedGame409(t *testing.T) {
 	client := newPlayClient(t)
 	st := getStatus(t, client)

@@ -124,6 +124,26 @@ func TestPlanChatResumeRestoresMessages(t *testing.T) {
 	}
 }
 
+func TestPlanChatOfflineNg4FallbackVisuals(t *testing.T) {
+	client := newPlayClient(t)
+	gen, fen, planID := ng4PlusPlanSetup(t, client)
+	_ = planID
+	res := postPlanChat(t, client, gen, fen, "Why does my plan fail after Ng4+?")
+	if !res.Fallback || res.FallbackReason == "" {
+		t.Fatalf("expected offline fallback: %+v", res)
+	}
+	assertNg4ThreatUIActions(t, res.UIActions)
+}
+
+func TestPlanChatResponseIncludesUIActions(t *testing.T) {
+	client := newPlayClient(t)
+	st := getStatus(t, client)
+	res := postPlanChat(t, client, st.Generation, st.FEN, "What should I watch for?")
+	if res.UIActions == nil {
+		t.Fatal("ui_actions should be present (possibly empty slice) in JSON response")
+	}
+}
+
 func TestPlanChatDividerAfterMove(t *testing.T) {
 	client := newPlayClient(t, sharedCoachDBEnv(t))
 	st := getStatus(t, client)

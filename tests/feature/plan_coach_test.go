@@ -12,6 +12,10 @@ import (
 
 	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/coachsession"
+	"github.com/vorticalbox/chess/internal/coachuitools"
+	"github.com/vorticalbox/chess/internal/plancoach"
+	"github.com/vorticalbox/chess/internal/plancheck"
+	"github.com/vorticalbox/chess/services"
 )
 
 func postPlanCoach(t *testing.T, client *laraveltest.Client, gen int64, planID, level string) coachsession.PlanCoachResponse {
@@ -179,6 +183,132 @@ func TestPlanCoachDoesNotMergeIntoMoveCoachCards(t *testing.T) {
 	}
 	if moveCoachContent != card.Content {
 		t.Fatalf("move coach card overwritten: got %q want %q cards=%+v", moveCoachContent, card.Content, st.CoachingCards)
+	}
+}
+
+func ng4PlusPlanSetup(t *testing.T, client *laraveltest.Client) (gen int64, fen string, planID string) {
+	t.Helper()
+	st := getStatus(t, client)
+	postWithCSRF(t, client, "/api/new_game", map[string]any{
+		"generation": st.Generation,
+		"color":      "black",
+		"level":      st.Game.LevelKey,
+	}).AssertOK()
+	const anchor = "r3r1k1/ppQ2ppp/5n2/3P4/8/2Pb3P/P2B1PP1/q4NK1 b - - 0 19"
+	line := []string{"a1f1", "g1h2", "f6g4"}
+	seedMainlineHistory(t, client, anchor, nil)
+	st = getStatus(t, client)
+	if st.FEN != anchor {
+		t.Fatalf("fen %s want %s", st.FEN, anchor)
+	}
+	if !st.CanPlan {
+		t.Fatal("human (black) should be able to plan on this position")
+	}
+	check := postPlanCheck(t, client, st.Generation, line, "")
+	if !strings.Contains(check.Summary, "Ng4") && !strings.Contains(check.Summary, "ng4") {
+		t.Logf("plan summary (non-fatal): %q", check.Summary)
+	}
+	wasLast := true
+	facts := plancoach.PlanCoachFacts{
+		BreakPly: 2,
+		Punishing: &plancheck.PunishingFacts{
+			FromSquare:    "h3",
+			ToSquare:      "g4",
+			WasLastToMove: &wasLast,
+		},
+		Result: plancheck.Result{
+			StartFEN: anchor,
+			Plies: []plancheck.PlyResult{{
+				PlyIndex: 2,
+				PunishingFacts: &plancheck.PunishingFacts{
+					FromSquare:    "h3",
+					ToSquare:      "g4",
+					WasLastToMove: &wasLast,
+				},
+				RefutationFrames: []plancheck.ReplayFrameJSON{{
+					UCI:  "h3g4",
+					SAN:  "hxg4",
+					From: "h3",
+					To:   "g4",
+					FEN:  anchor,
+				}},
+			}},
+		},
+	}
+	svc := services.From(client.Context())
+	if !svc.Session.OverridePlanCoachFacts(check.PlanID, facts) {
+		t.Fatal("failed to seed Ng4+ coach facts on plan cache")
+	}
+	return st.Generation, st.FEN, check.PlanID
+}
+
+func assertNg4ThreatUIActions(t *testing.T, actions []coachuitools.UIAction) {
+	t.Helper()
+	if len(actions) == 0 {
+		t.Fatal("expected ui_actions")
+	}
+	raw, err := json.Marshal(actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded []map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	var haveHL, haveArrow bool
+	for _, a := range decoded {
+		switch a["type"] {
+		case "highlight_squares":
+			sqs, _ := a["squares"].([]any)
+			if len(sqs) == 2 && sqs[0] == "h3" && sqs[1] == "g4" {
+				haveHL = true
+			}
+		case "draw_arrows":
+			arrows, _ := a["arrows"].([]any)
+			if len(arrows) == 1 {
+				ar, _ := arrows[0].(map[string]any)
+				if ar["from"] == "h3" && ar["to"] == "g4" {
+					haveArrow = true
+				}
+			}
+		}
+	}
+	if !haveHL || !haveArrow {
+		t.Fatalf("want h3/g4 highlight+arrow, got %s", string(raw))
+	}
+}
+
+func TestPlanCoachOfflineNg4FallbackVisuals(t *testing.T) {
+	client := newPlayClient(t)
+	gen, _, planID := ng4PlusPlanSetup(t, client)
+	res := postPlanCoach(t, client, gen, planID, "nudge")
+	if !res.Fallback || res.FallbackReason == "" {
+		t.Fatalf("expected offline fallback: %+v", res)
+	}
+	assertNg4ThreatUIActions(t, res.UIActions)
+}
+
+func TestPlanCoachResponseIncludesUIActionsWithTools(t *testing.T) {
+	client := newPlayClient(t)
+	llm := coachllm.NewFakeCoachLLM()
+	llm.ChatFn = func(ctx context.Context, req coachllm.ChatRequest) (coachllm.ChatResponse, error) {
+		if len(req.Tools) == 0 {
+			t.Fatal("plan coach should register visual tools")
+		}
+		return coachllm.ChatResponse{
+			Content: "Your knight is loose on g4.",
+			ToolCalls: []coachllm.ToolCall{{
+				Name: "highlight_squares",
+				Arguments: []byte(`{"squares":["g4"],"role":"focus"}`),
+			}},
+		}, nil
+	}
+	swapCoachLLM(t, client, llm)
+	st := getStatus(t, client)
+	check := postPlanCheck(t, client, st.Generation, []string{"e2e4"}, "")
+	res := postPlanCoach(t, client, st.Generation, check.PlanID, "answer")
+	if len(res.UIActions) == 0 {
+		t.Fatalf("expected ui_actions: %+v", res)
 	}
 }
 

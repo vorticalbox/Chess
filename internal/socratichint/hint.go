@@ -50,7 +50,7 @@ func GenerateSocraticHint(ctx context.Context, analysis engine.AnalysisEngine, l
 	prompt := BuildSocraticHintPrompt(data, opts.Level)
 	var attempt1Errs []string
 
-	tryOnce := func(extra string) (text string, empty bool, evalCount, promptEval int, doneReason string, err error) {
+	tryOnce := func(extra string) (text string, toolCalls []coachllm.ToolCall, empty bool, evalCount, promptEval int, doneReason string, err error) {
 		user := prompt
 		if extra != "" {
 			user = extra + "\n\n" + prompt
@@ -59,26 +59,32 @@ func GenerateSocraticHint(ctx context.Context, analysis engine.AnalysisEngine, l
 			Model:    model,
 			System:   hintSystem,
 			Messages: []coachllm.ChatMessage{{Role: "user", Content: user}},
+			Tools:    opts.Tools,
 		})
 		if err != nil {
-			return "", false, 0, 0, "", err
+			return "", nil, false, 0, 0, "", err
 		}
 		stripped := coachllm.StripThinking(resp.Content)
+		toolCalls = append([]coachllm.ToolCall(nil), resp.ToolCalls...)
+		if stripped == "" && len(toolCalls) > 0 {
+			return "", toolCalls, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
+		}
 		if stripped == "" {
-			return "", true, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
+			return "", nil, true, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
 		}
 		if errs := VerifySocraticHint(data, pos, stripped); len(errs) > 0 {
-			return "", false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, verifyError(errs)
+			return "", nil, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, verifyError(errs)
 		}
-		return stripped, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
+		return stripped, toolCalls, false, resp.EvalCount, resp.PromptEvalCount, resp.DoneReason, nil
 	}
 
-	text, empty, evalCount, promptEval, doneReason, err := tryOnce("")
+	text, toolCalls, empty, evalCount, promptEval, doneReason, err := tryOnce("")
 	if err == nil && !empty {
 		return HintResult{
-			Content:  text,
-			Level:    opts.Level,
-			Attempts: 1,
+			Content:   text,
+			ToolCalls: toolCalls,
+			Level:     opts.Level,
+			Attempts:  1,
 		}, nil
 	}
 	if empty {
@@ -97,12 +103,13 @@ func GenerateSocraticHint(ctx context.Context, analysis engine.AnalysisEngine, l
 	}
 
 	retryPrompt := "Fix these verification errors:\n- " + strings.Join(attempt1Errs, "\n- ")
-	text, empty, evalCount, promptEval, doneReason, err = tryOnce(retryPrompt)
+	text, toolCalls, empty, evalCount, promptEval, doneReason, err = tryOnce(retryPrompt)
 	if err == nil && !empty {
 		return HintResult{
-			Content:  text,
-			Level:    opts.Level,
-			Attempts: 2,
+			Content:   text,
+			ToolCalls: toolCalls,
+			Level:     opts.Level,
+			Attempts:  2,
 		}, nil
 	}
 	var attempt2Errs []string

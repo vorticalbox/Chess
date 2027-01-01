@@ -30,14 +30,16 @@ type HintOpts struct {
 	Model    string
 	Logger   *slog.Logger
 	StartFEN string // branch start; empty infers from pos and moveHistory when possible
+	Tools    []coachllm.ToolDef
 }
 
 // HintResult is the verified or template hint payload.
 type HintResult struct {
 	coachllm.FallbackResult
-	Content  string `json:"content"`
-	Level    Level  `json:"level"`
-	Attempts int    `json:"attempts"`
+	Content   string `json:"content"`
+	ToolCalls []coachllm.ToolCall
+	Level     Level  `json:"level"`
+	Attempts  int    `json:"attempts"`
 }
 
 // RevealAnswer is the explicit best-move reveal (not subject to hint leakage rules).
