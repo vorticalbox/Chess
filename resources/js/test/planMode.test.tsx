@@ -44,6 +44,9 @@ function baseApi(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
         postPlanCoach: vi.fn(),
         postHint: vi.fn(),
         postPlanChat: vi.fn(),
+        postBranchFork: vi.fn(),
+        postBranchSwitch: vi.fn(),
+        postBranchDelete: vi.fn(),
         ...overrides,
     } as PlayApiClient;
 }

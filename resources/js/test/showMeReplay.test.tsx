@@ -68,6 +68,9 @@ function verdictApi(): PlayApiClient {
         postPlanCoach: vi.fn(),
         postHint: vi.fn(),
         postPlanChat: vi.fn(),
+        postBranchFork: vi.fn(),
+        postBranchSwitch: vi.fn(),
+        postBranchDelete: vi.fn(),
     } as PlayApiClient;
 }
 

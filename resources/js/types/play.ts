@@ -36,6 +36,8 @@ export type HumanColor = 'white' | 'black';
 
 export type GameStatus = 'active' | 'completed';
 
+export type HistoryFrameRole = 'prefix' | 'live';
+
 export type HistoryFrame = {
     fen: string;
     san?: string;
@@ -43,6 +45,8 @@ export type HistoryFrame = {
     ply: number;
     from?: string;
     to?: string;
+    role?: HistoryFrameRole;
+    branch_id?: string;
     material: MaterialSnapshot;
 };
 
@@ -281,8 +285,14 @@ export type PlayStatus = {
     allow_answer?: boolean;
     /** When present, true iff the human may open Plan mode on the live board. */
     can_plan?: boolean;
+    can_hint?: boolean;
     legal_moves: LegalMovesMap;
     history: HistoryFrame[];
+    fork_ply?: number;
+    mainline_prefix?: HistoryFrame[];
+    sandbox_finished?: boolean;
+    sandbox_result?: string | null;
+    sandbox_termination?: string | null;
     board_eval: BoardEval;
     material: MaterialSnapshot;
     human_color: HumanColor;

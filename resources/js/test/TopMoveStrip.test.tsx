@@ -22,6 +22,7 @@ function renderStrip(
             activePly={2}
             livePly={2}
             activeBranchId="main"
+            branches={[]}
             plans={[]}
             onSelectPly={vi.fn()}
             onBackToLive={vi.fn()}
@@ -114,5 +115,33 @@ describe('TopMoveStrip', () => {
         };
         renderStrip({ plans: [plan], activeBranchId: 'main' });
         expect(screen.queryByTestId('saved-plan-dot-1')).not.toBeInTheDocument();
+    });
+
+    it('shows fork count badge on plies with existing forks', () => {
+        renderStrip({
+            branches: [
+                {
+                    game_id: 'g1',
+                    id: 'fork-1',
+                    parent_branch_id: 'main',
+                    fork_ply: 1,
+                    label: 'Alt',
+                    start_fen: 'x',
+                    root_moves_uci_json: '[]',
+                    history_json: '[]',
+                },
+                {
+                    game_id: 'g1',
+                    id: 'fork-2',
+                    parent_branch_id: 'main',
+                    fork_ply: 1,
+                    label: 'Alt 2',
+                    start_fen: 'x',
+                    root_moves_uci_json: '[]',
+                    history_json: '[]',
+                },
+            ],
+        });
+        expect(screen.getByTestId('fork-count-1')).toHaveTextContent('⑂ 2');
     });
 });

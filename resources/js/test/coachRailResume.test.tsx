@@ -23,6 +23,9 @@ const api: PlayApiClient = {
     postPlanCoach: vi.fn(),
     postHint: vi.fn(),
     postPlanChat: vi.fn(),
+    postBranchFork: vi.fn(),
+    postBranchSwitch: vi.fn(),
+    postBranchDelete: vi.fn(),
 };
 
 describe('Coach rail resume from chat', () => {

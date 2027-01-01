@@ -93,6 +93,9 @@ function apiStub(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
             attempts: 1,
             allow_answer: false,
         })),
+        postBranchFork: vi.fn(),
+        postBranchSwitch: vi.fn(),
+        postBranchDelete: vi.fn(),
         ...overrides,
     } as PlayApiClient;
 }
