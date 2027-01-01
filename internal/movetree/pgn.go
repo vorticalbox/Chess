@@ -123,25 +123,62 @@ func (t *MoveTree) attachForkVariations(tree *chess.MoveTree, index *branchNodeI
 		}
 		var line []*chess.MoveNode
 		currentParent := parent
+		forkLabelAttached := false
+		allSharedWithParent := true
 		for i, uci := range post {
 			move, err := codec.Decode(pos, uci)
 			if err != nil {
 				return fmt.Errorf("fork %s ply %d: %w", fork.ID, i+1, err)
 			}
+			if cont, ok := matchingMainContinuation(currentParent, pos, move, codec); ok {
+				line = append(line, cont)
+				currentParent = cont
+				pos = pos.Update(move)
+				continue
+			}
+			allSharedWithParent = false
 			node, err := tree.AddVariation(currentParent, move)
 			if err != nil {
 				return fmt.Errorf("fork %s ply %d: %w", fork.ID, i+1, err)
 			}
-			if i == 0 && fork.Label != "" {
+			if !forkLabelAttached && fork.Label != "" {
 				node.AddComment(sanitizePGNComment(fork.Label))
+				forkLabelAttached = true
 			}
 			line = append(line, node)
 			currentParent = node
 			pos = pos.Update(move)
 		}
+		if allSharedWithParent && !forkLabelAttached && fork.Label != "" && len(line) > 0 {
+			line[len(line)-1].AddComment(sanitizePGNComment(fork.Label))
+		}
 		index.recordLine(fork.ID, fork.ForkPly, line)
 	}
 	return nil
+}
+
+// matchingMainContinuation reports whether the parent's mainline continuation
+// equals move. When true, the fork should reuse that node instead of AddVariation.
+func matchingMainContinuation(parent *chess.MoveNode, pos *chess.Position, move chess.Move, codec chess.MoveTextCodec) (*chess.MoveNode, bool) {
+	if parent == nil || pos == nil {
+		return nil, false
+	}
+	cont := parent.MainContinuation()
+	if cont == nil {
+		return nil, false
+	}
+	contUCI, err := codec.Encode(pos, cont.Move())
+	if err != nil {
+		return nil, false
+	}
+	forkUCI, err := codec.Encode(pos, move)
+	if err != nil {
+		return nil, false
+	}
+	if contUCI != forkUCI {
+		return nil, false
+	}
+	return cont, true
 }
 
 func forkDepth(id string, branches map[string]*Branch) int {
