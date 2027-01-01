@@ -2,8 +2,10 @@ import { coachUIActionKind, visualActionsFromStoredJson } from '@/lib/uiActions'
 import type {
     ChatMessage,
     CoachChatEntry,
+    CoachOpenForkOrigin,
     CoachRailHintEntry,
     CoachRailPlanCoachEntry,
+    GameBranch,
     PlanCoachLevel,
     PlanCoachUIAction,
     SocraticHintUIAction,
@@ -27,6 +29,25 @@ export function parseUIActionsJson(raw: string): Record<string, unknown> | null 
 
 export function visualActionsForMessage(msg: ChatMessage): UiAction[] {
     return visualActionsFromStoredJson(msg.ui_actions_json);
+}
+
+export function forkOriginFromMessage(msg: ChatMessage): CoachOpenForkOrigin {
+    return {
+        branch_id: msg.branch_id,
+        ply_index: msg.ply_index,
+        fen: msg.fen,
+    };
+}
+
+/** False when the coached branch was deleted (main is always available). */
+export function isCoachForkOriginAvailable(
+    origin: CoachOpenForkOrigin,
+    branches: GameBranch[],
+): boolean {
+    if (origin.branch_id === 'main') {
+        return true;
+    }
+    return branches.some((b) => b.id === origin.branch_id);
 }
 
 export function isLegacyVisualCoachMessage(msg: ChatMessage): boolean {
@@ -83,6 +104,7 @@ export function planCoachEntriesFromChat(
             content: msg.content,
             fallback: msg.fallback,
             fallback_reason: msg.fallback_reason,
+            ...forkOriginFromMessage(msg),
             visual_actions: visualActionsForMessage(msg),
             created_at: msg.created_at,
         });
@@ -106,6 +128,7 @@ export function hintEntriesFromChat(messages: ChatMessage[]): CoachRailHintEntry
             content: msg.content,
             fallback: msg.fallback,
             fallback_reason: msg.fallback_reason,
+            ...forkOriginFromMessage(msg),
             visual_actions: visualActionsForMessage(msg),
             created_at: msg.created_at,
         });
@@ -147,6 +170,7 @@ export function planChatEntriesFromChat(messages: ChatMessage[]): CoachChatEntry
                 content: msg.content,
                 fallback: false,
                 fallback_reason: '',
+                ...forkOriginFromMessage(msg),
             });
         } else if (isDividerMessage(msg)) {
             rows.push({
@@ -155,6 +179,7 @@ export function planChatEntriesFromChat(messages: ChatMessage[]): CoachChatEntry
                 content: msg.content,
                 fallback: false,
                 fallback_reason: '',
+                ...forkOriginFromMessage(msg),
             });
         } else if (isPlanChatCoachMessage(msg) || isLegacyVisualCoachMessage(msg)) {
             rows.push({
@@ -163,6 +188,7 @@ export function planChatEntriesFromChat(messages: ChatMessage[]): CoachChatEntry
                 content: msg.content,
                 fallback: msg.fallback,
                 fallback_reason: msg.fallback_reason,
+                ...forkOriginFromMessage(msg),
                 visual_actions: visualActionsForMessage(msg),
             });
         }

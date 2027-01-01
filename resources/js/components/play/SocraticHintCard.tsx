@@ -1,6 +1,6 @@
 import CoachVisualControls from '@/components/play/CoachVisualControls';
 import FallbackBadge from '@/components/play/FallbackBadge';
-import type { CoachRailHintEntry, OpenForkAction, ShowLineAction } from '@/types/play';
+import type { CoachRailHintEntry, CoachOpenForkRequest, GameBranch, ShowLineAction } from '@/types/play';
 
 export type SocraticHintCardProps = {
     entry: CoachRailHintEntry;
@@ -9,9 +9,10 @@ export type SocraticHintCardProps = {
     revealDisabled?: boolean;
     onRequestHint?: () => void;
     onRevealAnswer?: () => void;
+    branches?: GameBranch[];
     onReplayLine?: (action: ShowLineAction) => void;
     onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
-    onOpenFork?: (action: OpenForkAction) => void;
+    onOpenFork?: (request: CoachOpenForkRequest) => void;
 };
 
 export default function SocraticHintCard({
@@ -21,6 +22,7 @@ export default function SocraticHintCard({
     revealDisabled,
     onRequestHint,
     onRevealAnswer,
+    branches,
     onReplayLine,
     onLineStep,
     onOpenFork,
@@ -40,6 +42,12 @@ export default function SocraticHintCard({
             <p className="text-sm leading-relaxed text-slate-200">{entry.content}</p>
             <CoachVisualControls
                 actions={entry.visual_actions}
+                forkOrigin={{
+                    branch_id: entry.branch_id,
+                    ply_index: entry.ply_index,
+                    fen: entry.fen,
+                }}
+                branches={branches}
                 onReplayLine={onReplayLine}
                 onLineStep={onLineStep}
                 onOpenFork={onOpenFork}

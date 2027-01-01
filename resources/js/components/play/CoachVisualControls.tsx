@@ -1,12 +1,21 @@
+import { isCoachForkOriginAvailable } from '@/lib/coachChat';
 import { openForkActions, showLineActions } from '@/lib/uiActions';
-import type { OpenForkAction, ShowLineAction, UiAction } from '@/types/play';
+import type {
+    CoachOpenForkOrigin,
+    CoachOpenForkRequest,
+    GameBranch,
+    ShowLineAction,
+    UiAction,
+} from '@/types/play';
 import { useEffect, useMemo, useState } from 'react';
 
 export type CoachVisualControlsProps = {
     actions?: UiAction[];
+    forkOrigin?: CoachOpenForkOrigin;
+    branches?: GameBranch[];
     onReplayLine?: (action: ShowLineAction) => void;
     onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
-    onOpenFork?: (action: OpenForkAction) => void;
+    onOpenFork?: (request: CoachOpenForkRequest) => void;
 };
 
 function ShowLineControlBlock({
@@ -79,12 +88,16 @@ function ShowLineControlBlock({
 
 export default function CoachVisualControls({
     actions = [],
+    forkOrigin,
+    branches = [],
     onReplayLine,
     onLineStep,
     onOpenFork,
 }: CoachVisualControlsProps) {
     const lines = useMemo(() => showLineActions(actions), [actions]);
     const forks = useMemo(() => openForkActions(actions), [actions]);
+    const forkAvailable =
+        forkOrigin != null && isCoachForkOriginAvailable(forkOrigin, branches);
 
     if (lines.length === 0 && forks.length === 0) {
         return null;
@@ -106,8 +119,21 @@ export default function CoachVisualControls({
                     type="button"
                     data-testid="coach-open-fork"
                     data-fork-label={fork.label}
-                    className="rounded border border-indigo-500/70 bg-indigo-950/40 px-3 py-1.5 text-left text-sm text-indigo-100 hover:bg-indigo-900/50"
-                    onClick={() => onOpenFork?.(fork)}
+                    data-fork-branch={forkOrigin?.branch_id}
+                    data-fork-ply={forkOrigin?.ply_index}
+                    disabled={!forkAvailable}
+                    title={
+                        forkOrigin != null && !forkAvailable
+                            ? 'Original branch no longer exists'
+                            : undefined
+                    }
+                    className="rounded border border-indigo-500/70 bg-indigo-950/40 px-3 py-1.5 text-left text-sm text-indigo-100 hover:bg-indigo-900/50 disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => {
+                        if (!forkOrigin || !forkAvailable) {
+                            return;
+                        }
+                        onOpenFork?.({ ...fork, ...forkOrigin });
+                    }}
                 >
                     Try this fork: {fork.label}
                 </button>

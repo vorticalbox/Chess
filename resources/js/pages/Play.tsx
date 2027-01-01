@@ -35,7 +35,7 @@ import type {
     PlanBranch,
     PlanCoachLevel,
     PlayStatus,
-    OpenForkAction,
+    CoachOpenForkRequest,
     PreviewState,
     SavedGameListItem,
     ShowLineAction,
@@ -322,18 +322,18 @@ export default function Play(props: PlayPageProps) {
     );
 
     const handleCoachOpenFork = useCallback(
-        (action: OpenForkAction) => {
+        (request: CoachOpenForkRequest) => {
             void runBranchMutation((generation) =>
                 api.postBranchFork(
                     generation,
-                    liveState.game.active_branch_id,
-                    livePly,
-                    action.label,
-                    action.seed_moves,
+                    request.branch_id,
+                    request.ply_index,
+                    request.label,
+                    request.seed_moves,
                 ),
             );
         },
-        [api, livePly, liveState.game.active_branch_id, runBranchMutation],
+        [api, runBranchMutation],
     );
 
     const backToLiveFromInspect = useCallback(() => {
@@ -858,6 +858,7 @@ export default function Play(props: PlayPageProps) {
                                 result={planResult}
                                 coachSteps={planCoachSteps}
                                 coachBusy={planCoachBusy}
+                                branches={liveState.branches}
                                 onShowMe={() => startShowMeReplay()}
                                 onCoachLevel={(level) => void handlePlanCoach(level)}
                                 onReplayLine={handleCoachReplayLine}
@@ -868,6 +869,7 @@ export default function Play(props: PlayPageProps) {
                         <CoachRail
                             chat={liveState.chat}
                             excludePlanId={planResult?.plan_id}
+                            branches={liveState.branches}
                             onReplayLine={handleCoachReplayLine}
                             onLineStep={handleCoachLineStep}
                             onOpenFork={handleCoachOpenFork}
@@ -900,7 +902,11 @@ export default function Play(props: PlayPageProps) {
                                             : '',
                                     fallback: false,
                                     fallback_reason: '',
+                                    branch_id: liveState.game.active_branch_id,
+                                    ply_index: livePly,
+                                    fen: liveState.fen,
                                 }}
+                                branches={liveState.branches}
                                 showActions
                                 hintDisabled={hintControlDisabled}
                                 revealDisabled={
@@ -924,6 +930,7 @@ export default function Play(props: PlayPageProps) {
                             busy={chatBusy}
                             disabled={planChatDisabled}
                             logOnly
+                            branches={liveState.branches}
                             onSend={sendMessage}
                             onAskBestMove={askBestMove}
                             onReplayLine={handleCoachReplayLine}

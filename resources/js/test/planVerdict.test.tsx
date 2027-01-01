@@ -33,6 +33,9 @@ const coachStep: CoachRailPlanCoachEntry = {
     content: 'That knight is hanging.',
     fallback: true,
     fallback_reason: 'offline',
+    branch_id: 'main',
+    ply_index: 2,
+    fen: 'fen',
 };
 
 describe('PlanVerdictCard', () => {
