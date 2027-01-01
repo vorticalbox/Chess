@@ -41,6 +41,8 @@ function baseApi(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
         postLoadGame: vi.fn(async () => mockPlayStatus({ generation: 12 })),
         postPlanLegal: vi.fn(async () => legalResponse()),
         postPlanCheck: vi.fn(),
+        postPlanCoach: vi.fn(),
+        postHint: vi.fn(),
         ...overrides,
     } as PlayApiClient;
 }

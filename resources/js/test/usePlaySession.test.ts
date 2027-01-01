@@ -49,6 +49,8 @@ describe('usePlaySession', () => {
             postLoadGame: vi.fn(),
             postPlanLegal: vi.fn(),
             postPlanCheck: vi.fn(),
+            postPlanCoach: vi.fn(),
+            postHint: vi.fn(),
         };
 
         const { result } = renderHook(() => usePlaySession({ initial: mockPlayStatus(), api }));
