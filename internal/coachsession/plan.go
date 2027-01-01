@@ -12,6 +12,7 @@ import (
 
 	"github.com/vorticalbox/chess/internal/coachstore"
 	"github.com/vorticalbox/chess/internal/engine"
+	"github.com/vorticalbox/chess/internal/plancoach"
 	"github.com/vorticalbox/chess/internal/plancheck"
 )
 
@@ -23,6 +24,7 @@ type cachedPlanCheck struct {
 	AnchorPly  int64
 	Note       string
 	Result     plancheck.Result
+	CoachFacts *plancoach.PlanCoachFacts
 }
 
 // PlanLegalResponse is POST /api/plan/legal success JSON.
