@@ -7,8 +7,7 @@ import (
 func punishingFacts(
 	posBeforeRefutation *chess.Position,
 	refutationUCI string,
-	lastToSquare string,
-	hasLast bool,
+	wasLast *bool,
 ) (*PunishingFacts, error) {
 	if refutationUCI == "" {
 		return nil, nil
@@ -35,11 +34,21 @@ func punishingFacts(
 		CapturedPiece: capturedLetter,
 		GivesCheck:    after.IsCheck(),
 	}
-	if hasLast {
-		v := facts.FromSquare == lastToSquare
-		facts.WasLastToMove = &v
-	}
+	facts.WasLastToMove = wasLast
 	return facts, nil
+}
+
+// wasLastToMovePtr is non-nil only when mainline history is present on anchor.
+func wasLastToMovePtr(anchor *chess.Game, fromSquare string) *bool {
+	if anchor == nil || len(anchor.Moves()) == 0 {
+		return nil
+	}
+	to, ok := gameLastMoveToSquare(anchor)
+	if !ok {
+		return nil
+	}
+	v := to == fromSquare
+	return &v
 }
 
 func pieceSymbol(color chess.Color, piece chess.Piece) string {

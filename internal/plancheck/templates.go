@@ -2,6 +2,7 @@ package plancheck
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -9,14 +10,14 @@ import (
 func RenderPlanTemplates(result Result) (moveVerdicts []string, summary string) {
 	moveVerdicts = make([]string, 0, len(result.Plies))
 	for _, ply := range result.Plies {
-		moveVerdicts = append(moveVerdicts, renderPlyVerdict(result.HumanColor, ply))
+		moveVerdicts = append(moveVerdicts, renderPlyVerdict(result.HumanColor, result.StartFEN, ply))
 	}
 	summary = renderSummary(result)
 	return moveVerdicts, summary
 }
 
-func renderPlyVerdict(humanColor string, ply PlyResult) string {
-	moveNo := plyNumberLabel(ply.PlyIndex, humanColor)
+func renderPlyVerdict(humanColor, startFEN string, ply PlyResult) string {
+	moveNo := plyNumberLabel(ply.PlyIndex, humanColor, startFEN)
 	san := ply.SAN
 	if san == "" {
 		san = ply.UCI
@@ -99,7 +100,7 @@ func renderSummary(result Result) string {
 		return "Your plan does not hold."
 	}
 	ply := result.Plies[idx]
-	moveNo := plyNumberLabel(idx, result.HumanColor)
+	moveNo := plyNumberLabel(idx, result.HumanColor, result.StartFEN)
 	san := ply.SAN
 	if san == "" {
 		san = ply.UCI
@@ -130,18 +131,31 @@ func mentionsMate(result Result) bool {
 	return false
 }
 
-func plyNumberLabel(plyIndex int, humanColor string) string {
-	fullMove := plyIndex/2 + 1
+func plyNumberLabel(plyIndex int, humanColor string, startFEN string) string {
+	fullMove := fullmoveFromFEN(startFEN) + plyIndex/2
+	isPlayer := plyIndex%2 == 0
 	if humanColor == "black" {
-		if plyIndex%2 == 0 {
+		if isPlayer {
 			return fmt.Sprintf("%d...", fullMove)
 		}
-		return fmt.Sprintf("%d...", fullMove)
+		return fmt.Sprintf("%d.", fullMove)
 	}
-	if plyIndex%2 == 0 {
+	if isPlayer {
 		return fmt.Sprintf("%d.", fullMove)
 	}
 	return fmt.Sprintf("%d...", fullMove)
+}
+
+func fullmoveFromFEN(fen string) int {
+	fields := strings.Fields(fen)
+	if len(fields) < 6 {
+		return 1
+	}
+	n, err := strconv.Atoi(fields[len(fields)-1])
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
 }
 
 func pieceName(symbol string) string {

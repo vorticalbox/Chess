@@ -31,6 +31,10 @@ func CheckPlan(
 	}
 
 	human := boardCopy.Position().Turn()
+	anchorGame, err := cloneGame(boardCopy)
+	if err != nil {
+		return Result{}, err
+	}
 	walkGame, err := cloneGame(boardCopy)
 	if err != nil {
 		return Result{}, err
@@ -51,10 +55,10 @@ func CheckPlan(
 	codec := chess.UCI()
 
 	for i, uci := range uciMoves {
-		pos := walkGame.Position()
-		if gameOver(pos) {
+		if planGameOver(walkGame) {
 			return Result{}, ErrGameAlreadyOver
 		}
+		pos := walkGame.Position()
 		move, err := codec.Decode(pos, uci)
 		if err != nil || !pos.IsLegal(move) {
 			return Result{}, fmt.Errorf("%w: %s", ErrIllegalMove, uci)
@@ -74,7 +78,7 @@ func CheckPlan(
 		isPlayer := i%2 == 0
 		if isPlayer {
 			ply.Side = "player"
-			if err := evaluatePlayerPly(ctx, analysis, pos, move, &ply, human, walkGame, uciMoves, nodes); err != nil {
+			if err := evaluatePlayerPly(ctx, analysis, pos, move, &ply, human, anchorGame, uciMoves, nodes); err != nil {
 				return Result{}, err
 			}
 			if ply.GradeCode == "mistake" || ply.GradeCode == "blunder" {
@@ -131,7 +135,7 @@ func evaluatePlayerPly(
 	move chess.Move,
 	ply *PlyResult,
 	human chess.Color,
-	game *chess.Game,
+	anchor *chess.Game,
 	planMoves []string,
 	nodes int,
 ) error {
@@ -177,8 +181,8 @@ func evaluatePlayerPly(
 		ply.NetMaterialChange = netMat
 	}
 
-	lastSq, hasLast := priorMoveToSquare(game, planMoves, ply.PlyIndex)
-	facts, err := punishingFacts(afterPlayer, refutationPV[0], lastSq, hasLast)
+	fromSq := mustDecode(afterPlayer, refutationPV[0]).From().String()
+	facts, err := punishingFacts(afterPlayer, refutationPV[0], wasLastToMovePtr(anchor, fromSq))
 	if err == nil {
 		ply.PunishingFacts = facts
 	}

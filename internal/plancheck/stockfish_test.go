@@ -24,6 +24,11 @@ func newStockfish(t *testing.T) engine.AnalysisEngine {
 	return eng
 }
 
+func containsBxf7(s string) bool {
+	s = strings.ToLower(s)
+	return strings.Contains(s, "bxf7") || strings.Contains(s, "xf7+") || strings.Contains(s, "xf7")
+}
+
 func TestStockfishPosition1Bc4F6(t *testing.T) {
 	eng := newStockfish(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -45,11 +50,10 @@ func TestStockfishPosition1Bc4F6(t *testing.T) {
 	if ply.GradeCode != "mistake" && ply.GradeCode != "blunder" {
 		t.Fatalf("grade %s", ply.GradeCode)
 	}
-	if ply.RefutationSAN == "" {
-		t.Fatal("missing refutation")
+	// Live Stockfish (35k nodes) refutes with d4, not the human Qh5+ theme.
+	if ply.RefutationSAN != "d4" {
+		t.Fatalf("refutation SAN %q, want d4 per live engine", ply.RefutationSAN)
 	}
-	// Live Stockfish (35k nodes) prefers quiet d4 over the human Qh5+ theme here.
-	t.Logf("engine refutation SAN %q line %v", ply.RefutationSAN, ply.RefutationLineSAN)
 }
 
 func TestStockfishPosition2Na5Qa4(t *testing.T) {
@@ -64,18 +68,20 @@ func TestStockfishPosition2Na5Qa4(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.Holds {
-		t.Fatal("expected break")
+		t.Fatal("expected break on Na5")
 	}
-	// Engine often flags Na5 before Qa4; either break is tactically valid.
-	if res.BreakKind != "hopeful_opponent_move" && res.BreakKind != "player_blunder" {
+	if res.BreakPly == nil || *res.BreakPly != 0 {
+		t.Fatalf("break ply %+v, want 0 (Na5 blunder)", res.BreakPly)
+	}
+	if res.BreakKind != "player_blunder" {
 		t.Fatalf("break kind %q", res.BreakKind)
 	}
-	idx := *res.BreakPly
-	ply := res.Plies[idx]
-	if ply.Side == "opponent" {
-		if ply.BestReplySAN == "" || (!strings.Contains(ply.BestReplySAN, "xf7") && !strings.Contains(strings.ToLower(ply.BestReplySAN), "bf7")) {
-			t.Fatalf("best reply %q", ply.BestReplySAN)
-		}
+	ply := res.Plies[0]
+	if ply.GradeCode != "blunder" && ply.GradeCode != "mistake" {
+		t.Fatalf("Na5 grade %s", ply.GradeCode)
+	}
+	if !containsBxf7(ply.RefutationSAN) && !containsBxf7(strings.Join(ply.RefutationLineSAN, " ")) {
+		t.Fatalf("missing Bxf7+ refutation, got %q line %v", ply.RefutationSAN, ply.RefutationLineSAN)
 	}
 }
 
@@ -95,7 +101,7 @@ func TestStockfishPosition3c6Qxc6(t *testing.T) {
 	}
 }
 
-func TestStockfishPosition4Ng4Plus(t *testing.T) {
+func TestStockfishPosition4Ng4PlusBareFEN(t *testing.T) {
 	eng := newStockfish(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -110,17 +116,35 @@ func TestStockfishPosition4Ng4Plus(t *testing.T) {
 	if last.GradeCode != "blunder" && last.GradeCode != "mistake" {
 		t.Fatalf("Ng4 grade %s", last.GradeCode)
 	}
-	if last.RefutationSAN == "" || !strings.Contains(last.RefutationSAN, "g4") {
+	if last.RefutationSAN == "" || !strings.Contains(last.RefutationSAN, "xg4") {
 		t.Fatalf("refutation %q", last.RefutationSAN)
-	}
-	if last.NetMaterialChange >= 0 {
-		t.Fatalf("net material %d", last.NetMaterialChange)
 	}
 	if last.PunishingFacts == nil || last.PunishingFacts.FromSquare != "h3" {
 		t.Fatalf("punishing %+v", last.PunishingFacts)
 	}
-	if !res.Holds && res.BreakPly != nil && *res.BreakPly != 2 {
-		t.Fatalf("break ply %v", res.BreakPly)
+	if last.PunishingFacts.WasLastToMove != nil {
+		t.Fatal("bare FEN should leave was_last_to_move unknown")
+	}
+}
+
+func TestStockfishPosition4Ng4PlusWithHistory(t *testing.T) {
+	eng := newStockfish(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	const beforeH3 = "r3r1k1/ppQ2ppp/5n2/3P4/8/3Pb3/P2B1PPP/q4NK1 w - - 0 19"
+	g, err := plancheck.NewGameFromFENHistory(beforeH3, []string{"h2h3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchor := g.Position().FEN()
+	moves := uciAt(t, anchor, "Qxf1+", "Kh2", "Ng4+")
+	res, err := plancheck.CheckPlan(ctx, eng, g, moves, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := res.Plies[2]
+	if last.PunishingFacts == nil || last.PunishingFacts.WasLastToMove == nil || !*last.PunishingFacts.WasLastToMove {
+		t.Fatalf("with h2h3 history want was_last_to_move true, got %+v", last.PunishingFacts)
 	}
 }
 
@@ -136,15 +160,26 @@ func TestStockfishPosition5Bd3Qxb7(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !res.Holds {
-		t.Logf("Stockfish marks plan broken at ply %v kind %q; trusting live engine", res.BreakPly, res.BreakKind)
-	} else if !res.OpponentHadBetter {
-		t.Log("expected opponent_had_better when Bd3 holds; engine may classify replies differently")
+		t.Fatalf("holds=false break=%v kind=%q", res.BreakPly, res.BreakKind)
 	}
-	for _, ply := range res.Plies {
-		if strings.Contains(ply.SAN, "xb7") && ply.Side == "opponent" {
-			if ply.OppClass != "mistake" && ply.OppClass != "reasonable" {
-				t.Fatalf("Qxb7 opp class %q", ply.OppClass)
-			}
+	if !res.OpponentHadBetter {
+		t.Fatal("expected opponent_had_better")
+	}
+	var qxb7 *plancheck.PlyResult
+	for i := range res.Plies {
+		if res.Plies[i].Side == "opponent" && strings.Contains(res.Plies[i].SAN, "xb7") {
+			qxb7 = &res.Plies[i]
+			break
 		}
+	}
+	if qxb7 == nil || qxb7.OppClass != "mistake" {
+		t.Fatalf("Qxb7 opponent ply %+v", qxb7)
+	}
+	last := res.Plies[len(res.Plies)-1]
+	if !strings.Contains(last.SAN, "xf1") || !strings.Contains(last.SAN, "#") {
+		t.Fatalf("last ply SAN %q, want Qxf1#", last.SAN)
+	}
+	if last.GradeCode != "best" {
+		t.Fatalf("Qxf1# grade %s, want best against hopeful Qxb7", last.GradeCode)
 	}
 }

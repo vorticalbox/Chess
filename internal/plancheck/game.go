@@ -34,14 +34,24 @@ func cloneGame(g *chess.Game) (*chess.Game, error) {
 	return g.Clone(), nil
 }
 
-func gameOver(pos *chess.Position) bool {
-	if pos == nil {
+// planGameOver reports whether planning must stop on walk, including claimable
+// threefold and fifty-move draws that live play auto-claims.
+func planGameOver(walk *chess.Game) bool {
+	if walk == nil {
 		return false
 	}
-	if pos.Outcome() != chess.NoOutcome {
+	if walk.Outcome() != chess.NoOutcome {
 		return true
 	}
-	return len(pos.LegalMoves()) == 0
+	if len(walk.Position().LegalMoves()) == 0 {
+		return true
+	}
+	for _, method := range walk.EligibleDraws() {
+		if method == chess.ThreefoldRepetition || method == chess.FiftyMoveRule {
+			return true
+		}
+	}
+	return false
 }
 
 func humanColorString(c chess.Color) string {
@@ -51,40 +61,10 @@ func humanColorString(c chess.Color) string {
 	return "white"
 }
 
-func priorMoveToSquare(g *chess.Game, planMoves []string, plyIndex int) (string, bool) {
-	if plyIndex > 0 {
-		uci := planMoves[plyIndex-1]
-		pos, err := positionAfterPlanPrefix(g, planMoves, plyIndex-1)
-		if err != nil {
-			return "", false
-		}
-		move, err := chess.UCI().Decode(pos, uci)
-		if err != nil {
-			return "", false
-		}
-		return move.To().String(), true
-	}
-	return gameLastMoveToSquare(g)
-}
-
 func gameLastMoveToSquare(g *chess.Game) (string, bool) {
 	moves := g.Moves()
 	if len(moves) == 0 {
 		return "", false
 	}
 	return moves[len(moves)-1].To().String(), true
-}
-
-func positionAfterPlanPrefix(g *chess.Game, planMoves []string, prefixLen int) (*chess.Position, error) {
-	sim, err := cloneGame(g)
-	if err != nil {
-		return nil, err
-	}
-	codec := chess.UCI()
-	for i := 0; i < prefixLen; i++ {
-		if _, err := sim.MoveText(planMoves[i], codec, nil); err != nil {
-			return nil, err
-		}
-	}
-	return sim.Position(), nil
 }
