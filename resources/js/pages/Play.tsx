@@ -13,6 +13,8 @@ import PlayControls from '@/components/play/PlayControls';
 import PlayHeader from '@/components/play/PlayHeader';
 import PromotionPicker from '@/components/play/PromotionPicker';
 import SavedGamesDrawer from '@/components/play/SavedGamesDrawer';
+import MoveInspectPopover from '@/components/play/MoveInspectPopover';
+import { planBranchToCheckResponse } from '@/components/play/SavedPlanCard';
 import TopMoveStrip from '@/components/play/TopMoveStrip';
 import { useBoardShortcuts } from '@/hooks/useBoardShortcuts';
 import { canEnterPlan, usePlanMode } from '@/hooks/usePlanMode';
@@ -25,7 +27,14 @@ import { createAudioCuePlayer } from '@/lib/audioCues';
 import { defaultOrientation, type BoardOrientation } from '@/lib/boardCoords';
 import { materialForView } from '@/lib/playPreview';
 import type { PlayApiClient } from '@/lib/playApi';
-import type { LegalMoveOption, PlanCoachLevel, PlayStatus, SavedGameListItem } from '@/types/play';
+import type {
+    LegalMoveOption,
+    PlanBranch,
+    PlanCoachLevel,
+    PlayStatus,
+    PreviewState,
+    SavedGameListItem,
+} from '@/types/play';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type PlayPageProps = PlayStatus & { api?: PlayApiClient };
@@ -134,17 +143,13 @@ export default function Play(props: PlayPageProps) {
 
     const { showMe, startShowMe, cancelShowMe } = useShowMeReplay();
     const skipShowMeCancelRef = useRef(false);
+    const [inspectPly, setInspectPly] = useState<number | null>(null);
+    const [inspectAnchor, setInspectAnchor] = useState<HTMLElement | null>(null);
+    const [inspectPlanId, setInspectPlanId] = useState<string | null>(null);
+    const [savedPlanPreview, setSavedPlanPreview] = useState<PreviewState | null>(null);
     const planningActive = Boolean(planMode?.active);
     const showMeActive = showMe.active;
     const planBusy = Boolean(planMode?.busy);
-
-    useEffect(() => {
-        setOnGenerationChange(() => {
-            invalidatePlan();
-            resetHintProgress();
-        });
-        return () => setOnGenerationChange(null);
-    }, [invalidatePlan, resetHintProgress, setOnGenerationChange]);
 
     useEffect(() => {
         if (!showMeActive) {
@@ -202,7 +207,42 @@ export default function Play(props: PlayPageProps) {
         planningActive && planMode ? planMode.last_move : liveState.last_move;
 
     const showMePreview = showMeActive ? showMe.previewState : null;
-    const historyPreviewActive = historyPreview !== null && !showMeActive && !planningActive;
+    const savedPlanPreviewActive = savedPlanPreview !== null && !showMeActive && !planningActive;
+    const historyPreviewActive =
+        historyPreview !== null && !showMeActive && !planningActive && !savedPlanPreviewActive;
+
+    const activeBranchId = liveState.game.active_branch_id;
+
+    const plansAtInspectPly = useMemo(() => {
+        if (inspectPly === null) {
+            return [];
+        }
+        return liveState.plans.filter(
+            (p) => p.ply_index === inspectPly && p.branch_id === activeBranchId,
+        );
+    }, [activeBranchId, inspectPly, liveState.plans]);
+
+    const closeMoveInspect = useCallback(() => {
+        setInspectPly(null);
+        setInspectAnchor(null);
+        setInspectPlanId(null);
+        setSavedPlanPreview(null);
+    }, []);
+
+    const backToLiveFromInspect = useCallback(() => {
+        clearPreview();
+        cancelShowMe();
+        closeMoveInspect();
+    }, [cancelShowMe, clearPreview, closeMoveInspect]);
+
+    useEffect(() => {
+        setOnGenerationChange(() => {
+            invalidatePlan();
+            resetHintProgress();
+            closeMoveInspect();
+        });
+        return () => setOnGenerationChange(null);
+    }, [closeMoveInspect, invalidatePlan, resetHintProgress, setOnGenerationChange]);
 
     const boardDisabled =
         sessionBusy ||
@@ -356,11 +396,46 @@ export default function Play(props: PlayPageProps) {
         }
         skipShowMeCancelRef.current = true;
         clearPreview();
+        closeMoveInspect();
         startShowMe(planResult.show_me.plan_frames, planResult.show_me.refutation_frames);
         window.setTimeout(() => {
             skipShowMeCancelRef.current = false;
         }, 0);
-    }, [clearPreview, planResult, startShowMe]);
+    }, [clearPreview, closeMoveInspect, planResult, startShowMe]);
+
+    const reopenSavedPlan = useCallback((plan: PlanBranch) => {
+        const parsed = planBranchToCheckResponse(plan);
+        if (!parsed) {
+            return;
+        }
+        setInspectPlanId(plan.id);
+        setSavedPlanPreview({
+            fen: plan.start_fen,
+            last_move: null,
+            check_square: null,
+            label: `Saved plan · ply ${plan.ply_index}`,
+        });
+    }, []);
+
+    const startSavedPlanShowMe = useCallback(
+        (plan: PlanBranch) => {
+            const parsed = planBranchToCheckResponse(plan);
+            if (!parsed) {
+                return;
+            }
+            skipShowMeCancelRef.current = true;
+            setPreviewPly(null);
+            setSavedPlanPreview(null);
+            startShowMe(parsed.show_me.plan_frames, parsed.show_me.refutation_frames, {
+                anchorFen: plan.start_fen,
+                anchorLabel: `Saved plan · ply ${plan.ply_index}`,
+            });
+            window.setTimeout(() => {
+                skipShowMeCancelRef.current = false;
+            }, 0);
+        },
+        [setPreviewPly, startShowMe],
+    );
 
     const copyPgn = useCallback(async () => {
         const text = await api.getPgn();
@@ -405,6 +480,10 @@ export default function Play(props: PlayPageProps) {
                 clearPreview();
             },
             onEscape: () => {
+                if (inspectPly !== null) {
+                    backToLiveFromInspect();
+                    return;
+                }
                 if (planningActive) {
                     cancelPlan();
                 }
@@ -420,7 +499,31 @@ export default function Play(props: PlayPageProps) {
         true,
     );
 
-    const combinedPreview = showMePreview ?? (historyPreviewActive ? historyPreview : null);
+    useEffect(() => {
+        if (inspectPly === null) {
+            return;
+        }
+        const onPointerDown = (event: PointerEvent) => {
+            const target = event.target;
+            if (!(target instanceof Node)) {
+                return;
+            }
+            if (inspectAnchor?.contains(target)) {
+                return;
+            }
+            if (target instanceof Element && target.closest('[data-testid="move-inspect-popover"]')) {
+                return;
+            }
+            backToLiveFromInspect();
+        };
+        window.addEventListener('pointerdown', onPointerDown, true);
+        return () => window.removeEventListener('pointerdown', onPointerDown, true);
+    }, [backToLiveFromInspect, inspectAnchor, inspectPly]);
+
+    const combinedPreview =
+        showMePreview ??
+        (savedPlanPreviewActive ? savedPlanPreview : null) ??
+        (historyPreviewActive ? historyPreview : null);
 
     return (
         <div className="min-h-screen bg-[var(--play-canvas,#0b1120)] text-slate-100">
@@ -441,12 +544,40 @@ export default function Play(props: PlayPageProps) {
                     history={liveState.history}
                     activePly={previewPly ?? livePly}
                     livePly={livePly}
-                    onSelectPly={(ply) => {
+                    activeBranchId={activeBranchId}
+                    plans={liveState.plans}
+                    onSelectPly={(ply, anchor) => {
                         if (!planningActive && !showMeActive) {
                             setPreviewPly(ply);
+                            setInspectPly(ply);
+                            setInspectAnchor(anchor);
+                            setInspectPlanId(null);
+                            setSavedPlanPreview(null);
                         }
                     }}
-                    onBackToLive={clearPreview}
+                    onBackToLive={() => {
+                        clearPreview();
+                        closeMoveInspect();
+                    }}
+                />
+                <MoveInspectPopover
+                    open={inspectPly !== null && plansAtInspectPly.length > 0}
+                    anchorEl={inspectAnchor}
+                    ply={inspectPly ?? 0}
+                    plans={plansAtInspectPly}
+                    selectedPlanId={inspectPlanId}
+                    onSelectPlan={(planId) => {
+                        const plan = plansAtInspectPly.find((p) => p.id === planId);
+                        if (plan) {
+                            reopenSavedPlan(plan);
+                        }
+                    }}
+                    onShowMe={(plan) => startSavedPlanShowMe(plan)}
+                    onBackToList={() => {
+                        setInspectPlanId(null);
+                        setSavedPlanPreview(null);
+                    }}
+                    onBackToLive={backToLiveFromInspect}
                 />
             </div>
 
@@ -463,6 +594,15 @@ export default function Play(props: PlayPageProps) {
                             stopReason={planMode?.stopReason ?? null}
                             termination={planMode?.termination}
                         />
+                    ) : null}
+                    {savedPlanPreview?.label && savedPlanPreviewActive ? (
+                        <p
+                            className="text-center text-xs text-amber-300"
+                            data-testid="saved-plan-preview-pill"
+                            data-preview-fen={savedPlanPreview.fen}
+                        >
+                            {savedPlanPreview.label} — Back to live
+                        </p>
                     ) : null}
                     {historyPreview?.label && historyPreviewActive ? (
                         <p className="text-center text-xs text-sky-300" data-testid="preview-pill">
