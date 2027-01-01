@@ -1,4 +1,5 @@
 import type { PlayApiClient } from '@/lib/playApi';
+import type { HintResponse } from '@/types/play';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type UseSocraticHintOptions = {
@@ -7,6 +8,7 @@ export type UseSocraticHintOptions = {
     model: string;
     api: PlayApiClient;
     onAfterHint?: () => void | Promise<void>;
+    onHintResponse?: (response: HintResponse) => void;
     onError?: (message: string) => void;
 };
 
@@ -16,6 +18,7 @@ export function useSocraticHint({
     model,
     api,
     onAfterHint,
+    onHintResponse,
     onError,
 }: UseSocraticHintOptions) {
     const [hintLevel, setHintLevel] = useState(0);
@@ -45,7 +48,8 @@ export function useSocraticHint({
         const nextLevel = (hintLevel + 1) as 1 | 2 | 3;
         setBusy(true);
         try {
-            await api.postHint(generationRef.current, { level: nextLevel, model });
+            const response = await api.postHint(generationRef.current, { level: nextLevel, model });
+            onHintResponse?.(response);
             setHintLevel(nextLevel);
             await onAfterHint?.();
         } catch (err) {
@@ -53,7 +57,7 @@ export function useSocraticHint({
         } finally {
             setBusy(false);
         }
-    }, [answerRevealed, api, busy, hintLevel, model, onAfterHint, onError]);
+    }, [answerRevealed, api, busy, hintLevel, model, onAfterHint, onHintResponse, onError]);
 
     const revealAnswer = useCallback(async () => {
         if (busy) {
@@ -61,7 +65,8 @@ export function useSocraticHint({
         }
         setBusy(true);
         try {
-            await api.postHint(generationRef.current, { revealAnswer: true, model });
+            const response = await api.postHint(generationRef.current, { revealAnswer: true, model });
+            onHintResponse?.(response);
             setAnswerRevealed(true);
             await onAfterHint?.();
         } catch (err) {
@@ -69,7 +74,7 @@ export function useSocraticHint({
         } finally {
             setBusy(false);
         }
-    }, [api, busy, model, onAfterHint, onError]);
+    }, [api, busy, model, onAfterHint, onHintResponse, onError]);
 
     return {
         hintLevel,

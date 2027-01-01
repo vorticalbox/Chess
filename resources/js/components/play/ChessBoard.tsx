@@ -12,7 +12,8 @@ import {
     type BoardOrientation,
 } from '@/lib/boardCoords';
 import { parseFenPlacement, pieceAt, type BoardPiece } from '@/lib/fenDisplay';
-import type { HumanColor, LegalMoveOption, LegalMovesMap, PreviewState } from '@/types/play';
+import { BoardAnnotationLayer } from '@/components/play/BoardAnnotationOverlay';
+import type { DrawArrowsAction, HighlightSquaresAction, HumanColor, LegalMoveOption, LegalMovesMap, PreviewState } from '@/types/play';
 import {
     useCallback,
     useEffect,
@@ -52,8 +53,11 @@ export type ChessBoardProps = {
     last_move?: { from: string; to: string } | null;
     previewState?: PreviewState | null;
     overlay?: ReactNode;
+    annotationHighlights?: HighlightSquaresAction[];
+    annotationArrows?: DrawArrowsAction[];
     disabled?: boolean;
     size?: number;
+    onBoardInteraction?: () => void;
     onMove: (uci: string) => void;
     onPromotionRequired?: (from: string, to: string, options: LegalMoveOption[]) => void;
 };
@@ -88,8 +92,11 @@ export default function ChessBoard(props: ChessBoardProps) {
         legal_moves,
         human_color,
         overlay,
+        annotationHighlights,
+        annotationArrows,
         disabled = false,
         size = 400,
+        onBoardInteraction,
         onMove,
         onPromotionRequired,
     } = props;
@@ -177,6 +184,7 @@ export default function ChessBoard(props: ChessBoardProps) {
 
     const handlePointerDown = useCallback(
         (square: string, piece: BoardPiece, event: ReactPointerEvent) => {
+            onBoardInteraction?.();
             if (disabled || (legal_moves[square]?.length ?? 0) === 0) {
                 return;
             }
@@ -189,7 +197,7 @@ export default function ChessBoard(props: ChessBoardProps) {
             };
             (event.target as Element).setPointerCapture?.(event.pointerId);
         },
-        [disabled, legal_moves],
+        [disabled, legal_moves, onBoardInteraction],
     );
 
     const handlePointerMove = useCallback(
@@ -416,12 +424,16 @@ export default function ChessBoard(props: ChessBoardProps) {
         );
     });
 
+    const hasAnnotations =
+        (annotationHighlights?.length ?? 0) > 0 || (annotationArrows?.length ?? 0) > 0;
+
     return (
         <div
             className="relative inline-block"
             data-testid="chess-board"
             data-orientation={orientation}
             data-human-color={human_color}
+            data-has-annotations={hasAnnotations ? 'true' : undefined}
         >
             {props.previewState?.label ? (
                 <p className="mb-1 text-xs text-slate-400">{props.previewState.label}</p>
@@ -433,6 +445,7 @@ export default function ChessBoard(props: ChessBoardProps) {
                 viewBox={`0 0 ${size} ${size}`}
                 role="img"
                 aria-label="Chess board"
+                onPointerDown={() => onBoardInteraction?.()}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerLeave={handlePointerUp}
@@ -458,6 +471,14 @@ export default function ChessBoard(props: ChessBoardProps) {
                     </text>
                 ) : null}
             </svg>
+            {hasAnnotations ? (
+                <BoardAnnotationLayer
+                    boardSize={size}
+                    orientation={orientation}
+                    highlights={annotationHighlights ?? []}
+                    arrows={annotationArrows ?? []}
+                />
+            ) : null}
         </div>
     );
 }

@@ -43,6 +43,60 @@ export function useShowMeReplay() {
         };
     }, []);
 
+    const startCoachShowLine = useCallback(
+        (frames: ReplayFrame[], label?: string) => {
+            if (!frames?.length) {
+                return;
+            }
+            cancelShowMe();
+            const runId = ++runIdRef.current;
+
+            let index = 0;
+            const schedule = (fn: () => void, ms: number) => {
+                const id = setTimeout(fn, ms);
+                timersRef.current.push(id);
+            };
+
+            const playNext = () => {
+                if (runId !== runIdRef.current) {
+                    return;
+                }
+                if (index >= frames.length) {
+                    schedule(() => {
+                        if (runId === runIdRef.current) {
+                            cancelShowMe();
+                        }
+                    }, PAUSE_MS);
+                    return;
+                }
+                const frame = frames[index]!;
+                index += 1;
+                setShowMe({
+                    active: true,
+                    phase: 'refute',
+                    previewState: frameToPreview(frame, label?.trim() || `Line — ${frame.san}`),
+                });
+                schedule(playNext, FRAME_MS);
+            };
+
+            playNext();
+        },
+        [cancelShowMe, frameToPreview],
+    );
+
+    const showCoachLineFrame = useCallback(
+        (frame: ReplayFrame, label?: string) => {
+            clearTimers();
+            runIdRef.current += 1;
+            setShowMe({
+                active: true,
+                phase: 'refute',
+                previewState: frameToPreview(frame, label?.trim() || `Line — ${frame.san}`),
+            });
+        },
+        [clearTimers, frameToPreview],
+    );
+
     const startShowMe = useCallback(
         (
             planFrames: ReplayFrame[],
@@ -139,6 +193,8 @@ export function useShowMeReplay() {
     return {
         showMe,
         startShowMe,
+        startCoachShowLine,
+        showCoachLineFrame,
         cancelShowMe,
     };
 }

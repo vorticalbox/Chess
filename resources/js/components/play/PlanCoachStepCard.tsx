@@ -1,12 +1,21 @@
+import CoachVisualControls from '@/components/play/CoachVisualControls';
 import FallbackBadge from '@/components/play/FallbackBadge';
 import { coachLevelLabel } from '@/lib/coachChat';
-import type { CoachRailPlanCoachEntry } from '@/types/play';
+import type { CoachRailPlanCoachEntry, OpenForkAction, ShowLineAction } from '@/types/play';
 
 export type PlanCoachStepCardProps = {
     entry: CoachRailPlanCoachEntry;
+    onReplayLine?: (action: ShowLineAction) => void;
+    onLineStep?: (action: ShowLineAction, frameIndex: number) => void;
+    onOpenFork?: (action: OpenForkAction) => void;
 };
 
-export default function PlanCoachStepCard({ entry }: PlanCoachStepCardProps) {
+export default function PlanCoachStepCard({
+    entry,
+    onReplayLine,
+    onLineStep,
+    onOpenFork,
+}: PlanCoachStepCardProps) {
     return (
         <article
             data-testid={`plan-coach-step-${entry.level}`}
@@ -18,6 +27,12 @@ export default function PlanCoachStepCard({ entry }: PlanCoachStepCardProps) {
                 <FallbackBadge fallback={entry.fallback} reason={entry.fallback_reason} />
             </header>
             <p className="text-sm leading-relaxed text-slate-300">{entry.content}</p>
+            <CoachVisualControls
+                actions={entry.visual_actions}
+                onReplayLine={onReplayLine}
+                onLineStep={onLineStep}
+                onOpenFork={onOpenFork}
+            />
         </article>
     );
 }
