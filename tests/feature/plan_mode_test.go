@@ -76,6 +76,16 @@ func TestPlanCheckLeavesLiveBoardUnchanged(t *testing.T) {
 	if after.FEN != st.FEN || after.Generation != st.Generation {
 		t.Fatalf("live board mutated: fen %q -> %q, gen %d -> %d", st.FEN, after.FEN, st.Generation, after.Generation)
 	}
+	if len(after.History) != len(st.History) {
+		t.Fatalf("history length %d -> %d", len(st.History), len(after.History))
+	}
+	for i := range st.History {
+		if after.History[i].FEN != st.History[i].FEN ||
+			after.History[i].UCI != st.History[i].UCI ||
+			after.History[i].SAN != st.History[i].SAN {
+			t.Fatalf("history frame %d changed: %+v -> %+v", i, st.History[i], after.History[i])
+		}
+	}
 	if len(rec.configureCalls) != 0 || len(rec.playCalls) != 0 {
 		t.Fatalf("opponent called Configure=%d PlayMove=%d", len(rec.configureCalls), len(rec.playCalls))
 	}
@@ -176,8 +186,16 @@ func TestPlanLegalGameOverStop(t *testing.T) {
 
 	t.Run("checkmate", func(t *testing.T) {
 		st := getStatus(t, client)
+		postWithCSRF(t, client, "/api/new_game", map[string]any{
+			"generation": st.Generation,
+			"color":      "black",
+			"level":      "beginner",
+		}).AssertOK()
 		seedMainlineHistory(t, client, coachstore.StandardStartFEN, []string{"f2f3", "e7e5", "g2g4"})
 		st = getStatus(t, client)
+		if st.HumanColor != "black" || !st.CanPlan {
+			t.Fatalf("want black human to move; human=%q can_plan=%v", st.HumanColor, st.CanPlan)
+		}
 		term := postPlanLegal(t, client, st.Generation, []string{"d8h4"})
 		if !term.IsGameOver || term.Termination != "checkmate" {
 			t.Fatalf("termination=%q is_over=%v", term.Termination, term.IsGameOver)
@@ -189,10 +207,14 @@ func TestPlanLegalGameOverStop(t *testing.T) {
 			"generation": st.Generation,
 			"moves":      []string{"d8h4", "e1e2"},
 		}).AssertStatus(http.StatusBadRequest)
-		postJSON(t, client, "/api/plan/check", map[string]any{
+		_ = postPlanCheck(t, client, st.Generation, []string{"d8h4"}, "")
+		checkExtra := postJSON(t, client, "/api/plan/check", map[string]any{
 			"generation": st.Generation,
 			"moves":      []string{"d8h4", "e1e2"},
 		}).AssertStatus(http.StatusBadRequest)
+		if !strings.Contains(checkExtra.Body, "plan cannot continue after the game is over") {
+			t.Fatalf("check extra-ply message = %q", checkExtra.Body)
+		}
 	})
 
 	t.Run("stalemate", func(t *testing.T) {
@@ -217,6 +239,23 @@ func TestPlanLegalGameOverStop(t *testing.T) {
 		if !term.IsGameOver || term.Termination != "insufficient_material" {
 			t.Fatalf("termination=%q is_over=%v", term.Termination, term.IsGameOver)
 		}
+	})
+
+	t.Run("fifty_move", func(t *testing.T) {
+		st := getStatus(t, client)
+		seedMainlineHistory(t, client, "8/8/8/4k3/8/8/4K3/7R w - - 99 100", nil)
+		st = getStatus(t, client)
+		term := postPlanLegal(t, client, st.Generation, []string{"h1h2"})
+		if !term.IsGameOver || term.Termination != "fifty_move" {
+			t.Fatalf("termination=%q is_over=%v", term.Termination, term.IsGameOver)
+		}
+		if term.Termination == "fivefold" || term.Termination == "seventyfive_move" {
+			t.Fatalf("raw termination alias leaked: %q", term.Termination)
+		}
+		postJSON(t, client, "/api/plan/legal", map[string]any{
+			"generation": st.Generation,
+			"moves":      []string{"h1h2", "e5e4"},
+		}).AssertStatus(http.StatusBadRequest)
 	})
 }
 
