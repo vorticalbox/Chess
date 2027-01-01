@@ -1,7 +1,7 @@
 import FallbackBadge from '@/components/play/FallbackBadge';
 import { planChatEntriesFromChat } from '@/lib/coachChat';
 import type { ChatMessage } from '@/types/play';
-import { type FormEvent, useCallback, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 export type CoachChatProps = {
     chat: ChatMessage[];
@@ -17,6 +17,13 @@ export type CoachChatProps = {
 
 function CoachChatLog({ chat }: { chat: ChatMessage[] }) {
     const entries = planChatEntriesFromChat(chat);
+    const endRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (typeof endRef.current?.scrollIntoView === 'function') {
+            endRef.current.scrollIntoView({ block: 'nearest' });
+        }
+    }, [entries.length]);
 
     return (
         <div data-testid="coach-chat-log" className="flex flex-col gap-2 pb-2">
@@ -63,6 +70,7 @@ function CoachChatLog({ chat }: { chat: ChatMessage[] }) {
                     </article>
                 );
             })}
+            <div ref={endRef} />
         </div>
     );
 }

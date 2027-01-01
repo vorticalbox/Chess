@@ -91,9 +91,16 @@ export type UsePlanModeOptions = {
     getLiveGeneration: () => number;
     startFen: string;
     onError?: (message: string) => void;
+    onAfterCheck?: () => void | Promise<void>;
 };
 
-export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePlanModeOptions) {
+export function usePlanMode({
+    api,
+    getLiveGeneration,
+    startFen,
+    onError,
+    onAfterCheck,
+}: UsePlanModeOptions) {
     const [planMode, setPlanMode] = useState<PlanModeState | null>(null);
     const [planResult, setPlanResult] = useState<PlanCheckResponse | null>(null);
     const inflightRef = useRef(0);
@@ -234,6 +241,7 @@ export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePl
                     }
                     setPlanResult(result);
                     setPlanMode(null);
+                    await onAfterCheck?.();
                 } catch (err) {
                     if (epochAtSubmit !== planEpochRef.current) {
                         return;
@@ -245,7 +253,7 @@ export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePl
 
             return { ...current, busy: true };
         });
-    }, [api, getLiveGeneration, onError]);
+    }, [api, getLiveGeneration, onAfterCheck, onError]);
 
     return {
         planMode,

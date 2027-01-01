@@ -139,6 +139,7 @@ export default function Play(props: PlayPageProps) {
         getLiveGeneration: () => generationRef.current,
         startFen: liveState.fen,
         onError: (msg) => setError(msg),
+        onAfterCheck: refreshStatus,
     });
 
     const { showMe, startShowMe, cancelShowMe } = useShowMeReplay();
