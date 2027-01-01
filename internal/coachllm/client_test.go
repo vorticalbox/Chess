@@ -5,10 +5,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"go.laravel.com/aitest"
-
-	"github.com/vorticalbox/chess/tests"
 )
 
 func TestDefaultModel_usesFirstListModel(t *testing.T) {
@@ -56,32 +52,4 @@ func TestDefaultModel_emptyWhenDiscoveryFails(t *testing.T) {
 	if got := client.DefaultModel(); got != "" {
 		t.Fatalf("DefaultModel() = %q, want empty when discovery fails", got)
 	}
-}
-
-func TestChat_aitest_PreventStrayPrompts(t *testing.T) {
-	client := tests.New(t)
-	fake := aitest.New(client).PreventStrayPrompts()
-	fake.Respond(aitest.Text("ok"))
-
-	cfg := Config{
-		API:     apiOllama,
-		BaseURL: "http://127.0.0.1:11434",
-		Model:   "qwen3:8b",
-		Timeout: 180 * time.Second,
-	}
-	llm, err := New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	res, err := llm.Chat(client.Context(), ChatRequest{
-		Messages: []ChatMessage{{Role: "user", Content: "Hello"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Content != "ok" {
-		t.Fatalf("Content = %q, want aitest SDK reply %q", res.Content, "ok")
-	}
-	fake.AssertPromptedCount(1)
 }

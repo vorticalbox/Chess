@@ -16,6 +16,9 @@ func TestMaterialSnapshotStartingPosition(t *testing.T) {
 	if snap.WhiteDelta != 0 || snap.BlackDelta != 0 {
 		t.Fatalf("delta = %d/%d, want 0/0", snap.WhiteDelta, snap.BlackDelta)
 	}
+	if snap.WhiteCaptured == nil || snap.BlackCaptured == nil {
+		t.Fatalf("captured slices should be non-nil empty, got %v / %v", snap.WhiteCaptured, snap.BlackCaptured)
+	}
 	if len(snap.WhiteCaptured) != 0 || len(snap.BlackCaptured) != 0 {
 		t.Fatalf("captured = %v / %v, want empty", snap.WhiteCaptured, snap.BlackCaptured)
 	}

@@ -16,6 +16,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"BCRYPT_ROUNDS":        "4",
 			"BROADCAST_CONNECTION": "discard",
 			"CACHE_STORE":          "memory",
+			"CHESS_COACH_DB":       ":memory:",
 			"DATABASE_URL":         "sqlite::memory:",
 			"FEATURE_STORE":        "memory",
 			"INERTIA_SSR":          "false",

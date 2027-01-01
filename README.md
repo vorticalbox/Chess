@@ -35,7 +35,7 @@ go run . migrate
 
 Copying `.env.example` is enough to boot: it includes Laravel scaffold keys with local placeholders and the chess variables (`STOCKFISH`, `CHESS_COACH_DB`, `LLM_*`). Laravel listens on `SERVER_PORT` (`.env.example` sets `8080`). `PORT` is reserved for later chess configuration and Laravel Cloud.
 
-This is a single-user local app. There is no login, registration, or `users` table. Laravel sessions remain for the starter Inertia page.
+This is a single-user local app. There is no login, registration, or `users` table. Laravel sessions back CSRF protection for the Play page and its mutating `/api/*` calls.
 
 The first boot needs migrations because `SESSION_DRIVER=database`. Without the `sessions` table, `GET /` returns HTTP 500. Equivalent migrate commands:
 
@@ -48,7 +48,9 @@ Replace the placeholder `APP_KEY` with `laravel key:generate --show` (or `go run
 
 ## Local persistence
 
-Phase 3 ships the `internal/coachstore` package (`CoachStore`) for local chess teaching state. HTTP auto-resume, Saved Games, and Play wiring land in Phase 4. `.env.example` documents `CHESS_COACH_DB`; leave it at the default unless you want a different coach database path.
+Phase 3 ships the `internal/coachstore` package (`CoachStore`) for local chess teaching state. Phase 4 wires Play, HTTP auto-resume of the latest active game, and Saved Games load against that store. `.env.example` documents `CHESS_COACH_DB`; leave it at the default unless you want a different coach database path.
+
+On server startup, `services.New` opens the coach database and the Play session calls `LatestActiveGame` to resume the most recently updated `active` game (full branches, plans, chat, and merged move-grade coach cards). If none exists, Play starts a new White vs engine game at the beginner level. Restarting the dev server or running `go run . serve` again picks up the same in-progress game from disk.
 
 The app uses two SQLite databases:
 
@@ -91,6 +93,8 @@ npm run dev:vite
 
 `go run .` with no subcommand also serves, using `SERVER_HOST` and `SERVER_PORT` from `.env`.
 
+`.env.example` sets `SERVER_HOST=127.0.0.1`. Keep Play on loopback for local development; do not bind the app to `0.0.0.0`.
+
 Until you run `npm run build` or start Vite, Inertia pages render without JavaScript or CSS. For a production-style local run:
 
 ```bash
@@ -98,9 +102,59 @@ npm run build
 go run . serve
 ```
 
+## Core Play (Phase 4)
+
+`GET /` renders the Inertia **Play** page. The first paint uses the same full status snapshot as `GET /api/status`: live FEN, `legal_moves`, `generation`, history frames (with per-frame material), merged coach cards, game metadata, difficulty and model lists, and read-only runtime fields for the settings popover. React hydrates from those InitialProps; the board is playable without waiting on a second status fetch.
+
+Play JSON routes live on the **web** middleware group under `/api` (session + CSRF). Stateless health/version probes remain on the separate API router (`GET /api/health`, `GET /api/version`).
+
+| Method | Path | Role |
+| --- | --- | --- |
+| `GET` | `/api/status` | Full play snapshot |
+| `GET` | `/api/games` | Saved games list |
+| `GET` | `/api/profile` | Learner profile summary + optional runtime fields |
+| `GET` | `/api/pgn` | PGN text export |
+| `POST` | `/api/new_game` | New game (White or Black + level) |
+| `POST` | `/api/model` | Switch coach LLM model |
+| `POST` | `/api/level` | Change active game difficulty preset |
+| `POST` | `/api/move` | Human move (grade + opponent reply) |
+| `POST` | `/api/move/coach` | Grounded move commentary (async) |
+| `POST` | `/api/undo` | Undo last human/engine ply pair when applicable |
+| `POST` | `/api/resign` | Resign active game |
+| `POST` | `/api/draw` | Draw claims and mutual agreement |
+| `POST` | `/api/games/load` | Load a saved game |
+
+### Play controls
+
+- **New Game** — pick White or Black and a difficulty level; Stockfish plays first when you are Black.
+- **Undo** — pops the last human move and the engine reply when both exist; disabled until you have at least one ply on the mainline.
+- **Flip** — orients the board from the other side without changing the game.
+- **Resign** and **Draw** — active-game only; draw follows engine-backed claims and Stockfish-gated mutual agreement.
+- **Saved Games** — list and load games from `CHESS_COACH_DB`.
+- **Difficulty** — header preset selector (`POST /api/level`); **Model** — header LLM model selector (`POST /api/model`).
+- **Eval** toggle — board eval bar; **off by default** (preference stored in `localStorage`).
+- **Audio mute** — Web Audio move cues; preference stored in `localStorage`.
+- **Settings** gear — read-only popover with server fields only: `stockfish_path`, `stockfish_found`, `coach_db_path`, `llm_api`, and the active `model` (no client-side probing).
+- **Copy / Download PGN** — export from `GET /api/pgn`.
+- **Promotion picker** — choose queen, rook, bishop, or knight when the legal-move map requires promotion.
+
+Past moves across the top support click-to-preview with a “Back to live” control. The coach rail shows merged move-grade cards and grounded commentary, including plain **fallback** badges when templates are used.
+
+### Phase 4 chrome only
+
+The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Phase 4 also includes the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, and Copy/Download PGN. **Plan**, **Hint**, the chat composer, Fork popover, Adaptive difficulty pill, and **Review Key Moments** are not part of Phase 4.
+
+### CSRF on local HTTP
+
+Browsers do not send `Sec-Fetch-Site` over plain `http://127.0.0.1`, so CSRF cannot rely on that header alone. `resources/views/app.html` exposes `<meta name="csrf-token" content="{{csrfToken}}">`. Play’s mutating `fetch` POSTs use `credentials: "same-origin"` and send `X-CSRF-TOKEN` from that meta tag on every request.
+
+### Play without an LLM
+
+Core play (moves, grading, opponent replies, resign, draw, undo, Saved Games, PGN) does not require a running LLM. Move coaching calls `POST /api/move/coach`; when the provider is offline, times out, or fails verification, the API returns deterministic template text with `fallback: true` and a concise `fallback_reason`, logs a structured warning via `log/slog`, and the UI shows an unmistakable fallback badge. Plan mode, Socratic Hints, Plan Chat, Lessons, and the other later-phase coaching surfaces are not in Phase 4.
+
 ## LLM provider configuration
 
-Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Play, Plan mode, Socratic Hints, Plan Chat, Lessons, and the coaching UI land in later phases. Those features remain usable offline with no LLM server: callers will use deterministic templates when the provider is missing or fails. Fallback badges in the UI also arrive later; Phase 2 defines the adapter, structured fallback logging, and the `fallback` / `fallback_reason` payload types.
+Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Plan mode, Socratic Hints, Plan Chat, Lessons, and the rest of the coaching UI land in later phases. Play remains usable offline with no LLM server: move coach uses deterministic templates when the provider is missing or fails, with `fallback: true` and `fallback_reason` in the JSON payload.
 
 Copy values into `.env` (see `.env.example`). Supported `LLM_API` values are `ollama`, `openai`, and `anthropic`. Any other value is rejected at configuration load.
 
@@ -210,7 +264,7 @@ LLM_TIMEOUT=180
 
 ## Verification
 
-Phase 3 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`. Phase 3 `coachstore` tests and Phase 2 `coachllm` tests run under `go test -race ./...`.
+Phase 4 sign-off is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
 
 ```bash
 go vet ./...
@@ -220,7 +274,9 @@ npm test
 npm run build
 ```
 
-Install frontend dependencies with `npm ci` before the npm scripts. Go tests use isolated in-memory or temporary SQLite databases and do not require a running LLM.
+Install frontend dependencies with `npm ci` before the npm scripts. Go tests do not require a running LLM.
+
+**Test database isolation:** Laravel feature tests set `DATABASE_URL=sqlite::memory:` for the framework database. Play feature tests set `CHESS_COACH_DB=:memory:` (the literal string `coachstore` expects — not `sqlite::memory:`). Never leave `CHESS_COACH_DB` unset in tests, because that falls back to `.chess-coach/coach.db`. Resume-across-restart tests may use a `t.TempDir()` file path instead. Package and feature tests never touch your real `coach.db` or `storage/database.sqlite`.
 
 Real Stockfish integration tests skip locally only when `FindStockfish` cannot resolve a binary. CI must run them. On Debian/Ubuntu, if `stockfish` is not on `PATH`, set `STOCKFISH=/usr/games/stockfish` before `go test -race ./...`.
 

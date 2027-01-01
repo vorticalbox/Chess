@@ -26,8 +26,12 @@ func TestTestsUseInMemorySQLiteAndLeaveLocalDatabasesUntouched(t *testing.T) {
 		t.Fatalf("Database.URL = %q, want sqlite::memory:", got)
 	}
 
-	client.Get("/").AssertOK()
+	st := client.GetJSON("/api/status").AssertOK().JSON[map[string]any]()
+	if path, _ := st["coach_db_path"].(string); path != ":memory:" {
+		t.Fatalf("coach_db_path = %q, want :memory:", path)
+	}
 	client.GetJSON("/api/health").AssertOK()
+	client.Get("/").AssertOK().AssertInertia("Play")
 
 	if fileExists(sqlitePath) != beforeSQLite {
 		t.Fatalf("tests touched %s", sqlitePath)

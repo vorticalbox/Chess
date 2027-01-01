@@ -10,8 +10,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/vorticalbox/chess/tests"
 )
 
 func TestChat_openai_authAndTimeout(t *testing.T) {
@@ -26,7 +24,7 @@ func TestChat_openai_authAndTimeout(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOpenAI,
 		BaseURL: srv.URL,
@@ -70,7 +68,7 @@ func TestChat_anthropic_authAndTimeout(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiAnthropic,
 		BaseURL: srv.URL,
@@ -130,7 +128,7 @@ func TestChat_ollama_baseWithV1_doesNotDoubleV1(t *testing.T) {
 
 func TestChat_openai_standardBody(t *testing.T) {
 	rec := startOpenAIChatServer(t, "gpt-4o-mini", "standard reply")
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	temp := 0.2
 	seed := 7
 	llm := mustNewClient(t, Config{
@@ -166,7 +164,7 @@ func TestChat_openai_standardBody(t *testing.T) {
 
 func TestChat_defaultMaxTokens512(t *testing.T) {
 	rec := startOpenAIChatServer(t, "gpt-4o-mini", "ok")
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOpenAI,
 		BaseURL: rec.server.URL,
@@ -196,7 +194,7 @@ func TestChat_openai_reasoningParams(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := startOpenAIChatServer(t, tc.model, "reasoned")
-			ctx := tests.New(t).Context()
+			ctx := laravelTestContext(t)
 			temp := 0.2
 			llm := mustNewClient(t, Config{
 				API:             apiOpenAI,
@@ -236,7 +234,7 @@ func TestChat_openai_jsonSchema(t *testing.T) {
 	schema := json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}`)
 	reply := `{"summary":"White develops the knight."}`
 	rec := startOpenAIChatServer(t, "gpt-4o-mini", reply)
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOpenAI,
 		BaseURL: rec.server.URL,
@@ -282,7 +280,7 @@ func TestChat_anthropic_standardSchema(t *testing.T) {
 	schema := json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}`)
 	reply := `{"summary":"White develops the knight."}`
 	rec := startAnthropicChatServer(t, "claude-sonnet-4-6", reply, "end_turn", nil)
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiAnthropic,
 		BaseURL: rec.server.URL,
@@ -320,7 +318,7 @@ func TestChat_anthropic_thinkingBudget(t *testing.T) {
 		{"type": "text", "text": reply},
 	}
 	rec := startAnthropicChatServer(t, "claude-sonnet-4-6", reply, "end_turn", thinking)
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	temp := 0.2
 	llm := mustNewClient(t, Config{
 		API:                     apiAnthropic,
@@ -373,7 +371,7 @@ func TestChat_anthropic_thinkingBudget(t *testing.T) {
 
 func TestChat_stripsThinkTags(t *testing.T) {
 	rec := startOpenAIChatServer(t, "gpt-4o-mini", "<think>internal reasoning</think>\nWhite develops the knight.")
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOpenAI,
 		BaseURL: rec.server.URL,
@@ -395,7 +393,7 @@ func TestChat_stripsThinkTags(t *testing.T) {
 
 func TestChat_respectsLLMMaxTokens(t *testing.T) {
 	rec := startOpenAIChatServer(t, "gpt-4o-mini", "ok")
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:       apiOpenAI,
 		BaseURL:   rec.server.URL,
@@ -422,7 +420,7 @@ func TestChat_propagatesHTTPError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOpenAI,
 		BaseURL: srv.URL,
@@ -452,7 +450,7 @@ func TestChat_contextTimeout(t *testing.T) {
 
 func TestChat_mapsAnthropicLength(t *testing.T) {
 	rec := startAnthropicChatServer(t, "claude-sonnet-4-6", "partial", "max_tokens", nil)
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiAnthropic,
 		BaseURL: rec.server.URL,
@@ -478,7 +476,7 @@ func TestChat_anthropic_excludesThinkingFromContent(t *testing.T) {
 		{"type": "text", "text": "Play e4 and control the center."},
 	}
 	rec := startAnthropicChatServer(t, "claude-sonnet-4-6", "Play e4 and control the center.", "end_turn", content)
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiAnthropic,
 		BaseURL: rec.server.URL,
@@ -503,7 +501,7 @@ func TestChat_anthropic_excludesThinkingFromContent(t *testing.T) {
 
 func TestChat_ollama_neverDisablesThinking(t *testing.T) {
 	rec := startOpenAIChatServer(t, "qwen3:8b", "ok")
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOllama,
 		BaseURL: rec.server.URL,
@@ -536,7 +534,7 @@ func TestChat_openai_authHeaderOnChat(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     apiOpenAI,
 		BaseURL: srv.URL,
@@ -579,7 +577,7 @@ func TestChat_loopbackBypassesHTTPProxy(t *testing.T) {
 	t.Setenv("HTTP_PROXY", proxy.URL)
 	t.Setenv("HTTPS_PROXY", proxy.URL)
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	client := mustNewClient(t, Config{
 		API:     apiOllama,
 		BaseURL: llm.URL,
@@ -689,7 +687,7 @@ func assertChatPath(t *testing.T, api, baseSuffix, wantPath string) {
 		Model:   "test-model",
 		Timeout: 5 * time.Second,
 	}
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, cfg)
 	if _, err := llm.Chat(ctx, ChatRequest{
 		Messages: []ChatMessage{{Role: "user", Content: "Hello"}},
@@ -719,7 +717,7 @@ func assertChatTimesOut(t *testing.T, api, apiKey, model string) {
 		srv.Close()
 	})
 
-	ctx := tests.New(t).Context()
+	ctx := laravelTestContext(t)
 	llm := mustNewClient(t, Config{
 		API:     api,
 		BaseURL: srv.URL,
