@@ -199,6 +199,78 @@ func TestDeleteForkRecursivelyDeletesDescendantsAndPlans(t *testing.T) {
 	}
 }
 
+func TestExportNestedPGNForkSharedPrefixThenDiverge(t *testing.T) {
+	tree := movetree.NewMoveTree(coachstore.StandardStartFEN)
+	main := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6"}
+	tree.SetMainHistory(main)
+	fork, err := tree.Fork(movetree.MainBranchID, 6, "Same then castle", []string{"b5a4", "g8f6", "e1g1"})
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	fenAfter8, err := tree.FENAtPly(fork.ID, 8)
+	if err != nil {
+		t.Fatalf("fen at ply 8: %v", err)
+	}
+	tree.AddPlan(movetree.PlanAnchor{
+		ID:       "plan-castle",
+		BranchID: fork.ID,
+		PlyIndex: 8,
+		StartFEN: fenAfter8,
+		MovesSAN: []string{"d4"},
+		Note:     "center break",
+		Summary:  "sharp",
+	})
+
+	pgn, err := tree.ExportNestedPGN(movetree.ExportNestedPGNOptions{White: "Player", Black: "Stockfish", Result: "*"})
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	parsed, err := chess.ParsePGN(strings.NewReader(pgn))
+	if err != nil {
+		t.Fatalf("parse pgn: %v\n%s", err, pgn)
+	}
+	if !strings.Contains(pgn, "Same then castle") {
+		t.Fatalf("missing fork label in:\n%s", pgn)
+	}
+	if !strings.Contains(pgn, "center break") {
+		t.Fatalf("missing fork-anchored plan in:\n%s", pgn)
+	}
+	// Fork label must not be stamped on Ba4 in the mainline (only on the O-O variation).
+	mainLine := parsed.MoveTree().MainLine()
+	if len(mainLine) < 8 {
+		t.Fatalf("mainline too short: %d", len(mainLine))
+	}
+	ba4 := mainLine[6]
+	if ba4 == nil {
+		t.Fatal("missing Ba4 on mainline")
+	}
+	if strings.Contains(ba4.Comments(), "Same then castle") {
+		t.Fatalf("fork label on mainline Ba4 comment: %q\n%s", ba4.Comments(), pgn)
+	}
+	nf6 := mainLine[7]
+	if nf6 == nil {
+		t.Fatal("missing Nf6 on mainline")
+	}
+	var oCastles *chess.MoveNode
+	for _, v := range nf6.Variations() {
+		if v != nil && strings.EqualFold(v.Comments(), "Same then castle") {
+			oCastles = v
+			break
+		}
+	}
+	if oCastles == nil {
+		for _, c := range nf6.Continuations() {
+			if c != nil && strings.Contains(c.Comments(), "Same then castle") {
+				oCastles = c
+				break
+			}
+		}
+	}
+	if oCastles == nil {
+		t.Fatalf("expected O-O variation with fork label after Nf6; pgn:\n%s", pgn)
+	}
+}
+
 func TestExportNestedPGNMainlineTwoForksPlanInForkA(t *testing.T) {
 	tree := movetree.NewMoveTree(coachstore.StandardStartFEN)
 	main := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6"}
