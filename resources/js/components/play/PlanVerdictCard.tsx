@@ -2,7 +2,7 @@ import type { PlanCheckResponse } from '@/types/play';
 
 export type PlanVerdictCardProps = {
     result: PlanCheckResponse;
-    onShowMe?: (e?: { stopPropagation?: () => void }) => void;
+    onShowMe?: () => void;
 };
 
 export default function PlanVerdictCard({ result, onShowMe }: PlanVerdictCardProps) {
@@ -30,10 +30,7 @@ export default function PlanVerdictCard({ result, onShowMe }: PlanVerdictCardPro
                     type="button"
                     data-testid="plan-show-me"
                     className="mt-4 rounded-md border border-sky-600 bg-sky-900/40 px-3 py-1.5 text-sm text-sky-100 hover:bg-sky-900/60"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onShowMe?.(e);
-                    }}
+                    onClick={() => onShowMe?.()}
                 >
                     Show me
                 </button>

@@ -77,7 +77,7 @@ export default function Play(props: PlayPageProps) {
         loadGame,
         api,
         generationRef,
-        setOnStatusApplied,
+        setOnGenerationChange,
     } = usePlaySession({ initial, api: apiOverride });
 
     const {
@@ -98,15 +98,56 @@ export default function Play(props: PlayPageProps) {
     });
 
     const { showMe, startShowMe, cancelShowMe } = useShowMeReplay();
-
-    useEffect(() => {
-        setOnStatusApplied(() => invalidatePlan());
-        return () => setOnStatusApplied(null);
-    }, [invalidatePlan, setOnStatusApplied]);
-
+    const skipShowMeCancelRef = useRef(false);
     const planningActive = Boolean(planMode?.active);
     const showMeActive = showMe.active;
     const planBusy = Boolean(planMode?.busy);
+
+    useEffect(() => {
+        setOnGenerationChange(() => {
+            invalidatePlan();
+        });
+        return () => setOnGenerationChange(null);
+    }, [invalidatePlan, setOnGenerationChange]);
+
+    useEffect(() => {
+        if (!showMeActive) {
+            return;
+        }
+        const cancelFromInteraction = (event: Event) => {
+            if (skipShowMeCancelRef.current) {
+                return;
+            }
+            const target = event.target;
+            if (target instanceof Element && target.closest('[data-testid="plan-show-me"]')) {
+                return;
+            }
+            cancelShowMe();
+        };
+        const onKey = (event: KeyboardEvent) => {
+            const target = event.target;
+            if (
+                target instanceof HTMLElement &&
+                (target.tagName === 'TEXTAREA' ||
+                    target.tagName === 'INPUT' ||
+                    target.isContentEditable)
+            ) {
+                return;
+            }
+            if (skipShowMeCancelRef.current) {
+                return;
+            }
+            cancelShowMe();
+        };
+        window.addEventListener('pointerdown', cancelFromInteraction, true);
+        window.addEventListener('click', cancelFromInteraction, true);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            window.removeEventListener('pointerdown', cancelFromInteraction, true);
+            window.removeEventListener('click', cancelFromInteraction, true);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [cancelShowMe, showMeActive]);
 
     const livePly = Math.max(0, liveState.history.length - 1);
     const gameActive = liveState.status === 'active';
@@ -230,6 +271,18 @@ export default function Play(props: PlayPageProps) {
         [cancelShowMe, invalidatePlan],
     );
 
+    const startShowMeReplay = useCallback(() => {
+        if (!planResult) {
+            return;
+        }
+        skipShowMeCancelRef.current = true;
+        clearPreview();
+        startShowMe(planResult.show_me.plan_frames, planResult.show_me.refutation_frames);
+        window.setTimeout(() => {
+            skipShowMeCancelRef.current = false;
+        }, 0);
+    }, [clearPreview, planResult, startShowMe]);
+
     const copyPgn = useCallback(async () => {
         const text = await api.getPgn();
         await navigator.clipboard.writeText(text);
@@ -245,12 +298,6 @@ export default function Play(props: PlayPageProps) {
         anchor.click();
         URL.revokeObjectURL(url);
     }, [api, liveState.game.id]);
-
-    const handleUserInteraction = useCallback(() => {
-        if (showMeActive) {
-            cancelShowMe();
-        }
-    }, [cancelShowMe, showMeActive]);
 
     useBoardShortcuts(
         {
@@ -300,27 +347,29 @@ export default function Play(props: PlayPageProps) {
         <div className="min-h-screen bg-[var(--play-canvas,#0b1120)] text-slate-100">
             <PlayHeader
                 status={liveState}
-                busy={sessionBusy || planBusy}
+                busy={sessionBusy}
                 evalVisible={evalVisible}
                 audioMuted={audioMuted}
-                onLevelChange={changeLevel}
+                onLevelChange={(level) => wrapLiveMutation(() => changeLevel(level))}
                 onModelChange={changeModel}
                 onToggleEval={() => setEvalVisible(!evalVisible)}
                 onToggleAudio={() => setAudioMuted(!audioMuted)}
                 onOpenGames={openGamesDrawer}
             />
 
-            <TopMoveStrip
-                history={liveState.history}
-                activePly={previewPly ?? livePly}
-                livePly={livePly}
-                onSelectPly={(ply) => {
-                    if (!planningActive && !showMeActive) {
-                        setPreviewPly(ply);
-                    }
-                }}
-                onBackToLive={clearPreview}
-            />
+            <div data-testid="top-move-strip-wrap">
+                <TopMoveStrip
+                    history={liveState.history}
+                    activePly={previewPly ?? livePly}
+                    livePly={livePly}
+                    onSelectPly={(ply) => {
+                        if (!planningActive && !showMeActive) {
+                            setPreviewPly(ply);
+                        }
+                    }}
+                    onBackToLive={clearPreview}
+                />
+            </div>
 
             {error ? (
                 <p className="bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-300" role="alert">
@@ -329,15 +378,7 @@ export default function Play(props: PlayPageProps) {
             ) : null}
 
             <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-                <section
-                    aria-label="Board zone"
-                    className="flex flex-col gap-2"
-                    onPointerDown={() => {
-                        if (showMeActive) {
-                            cancelShowMe();
-                        }
-                    }}
-                >
+                <section aria-label="Board zone" className="flex flex-col gap-2">
                     {planningActive ? (
                         <PlanningBanner
                             stopReason={planMode?.stopReason ?? null}
@@ -380,49 +421,27 @@ export default function Play(props: PlayPageProps) {
                             onCancel={cancelPlan}
                         />
                     ) : null}
-                    <div
-                        onPointerDown={(e) => {
-                            if (showMeActive) {
-                                e.stopPropagation();
-                                cancelShowMe();
-                            }
-                        }}
-                    >
-                        <PlayControls
-                            undoEnabled={liveState.undo_enabled}
-                            canOfferDraw={liveState.can_offer_draw}
-                            gameActive={gameActive}
-                            busy={sessionBusy || planBusy}
-                            planEnabled={planButtonEnabled}
-                            planningActive={planningActive}
-                            onPlan={handleEnterPlan}
-                            onUndo={() => wrapLiveMutation(undo)}
-                            onFlip={handleFlip}
-                            onResign={() => wrapLiveMutation(resign)}
-                            onDraw={draw}
-                            onNewGame={() => {
-                                handleUserInteraction();
-                                setNewGameOpen(true);
-                            }}
-                            onCopyPgn={copyPgn}
-                            onDownloadPgn={downloadPgn}
-                        />
-                    </div>
+                    <PlayControls
+                        undoEnabled={liveState.undo_enabled}
+                        canOfferDraw={liveState.can_offer_draw}
+                        gameActive={gameActive}
+                        busy={sessionBusy}
+                        planEnabled={planButtonEnabled}
+                        planningActive={planningActive}
+                        onPlan={handleEnterPlan}
+                        onUndo={() => wrapLiveMutation(undo)}
+                        onFlip={handleFlip}
+                        onResign={() => wrapLiveMutation(resign)}
+                        onDraw={() => wrapLiveMutation(draw)}
+                        onNewGame={() => setNewGameOpen(true)}
+                        onCopyPgn={copyPgn}
+                        onDownloadPgn={downloadPgn}
+                    />
                 </section>
 
-                <section aria-label="Coach rail" className="min-h-[320px]">
+                <section aria-label="Coach rail" className="min-h-[320px]" data-testid="coach-rail">
                     {planResult ? (
-                        <PlanVerdictCard
-                            result={planResult}
-                            onShowMe={(e) => {
-                                e?.stopPropagation?.();
-                                clearPreview();
-                                startShowMe(
-                                    planResult.show_me.plan_frames,
-                                    planResult.show_me.refutation_frames,
-                                );
-                            }}
-                        />
+                        <PlanVerdictCard result={planResult} onShowMe={() => startShowMeReplay()} />
                     ) : null}
                     <CoachFeed cards={liveState.coaching_cards} />
                 </section>

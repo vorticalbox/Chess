@@ -97,8 +97,10 @@ export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePl
     const [planMode, setPlanMode] = useState<PlanModeState | null>(null);
     const [planResult, setPlanResult] = useState<PlanCheckResponse | null>(null);
     const inflightRef = useRef(0);
+    const planEpochRef = useRef(0);
 
     const invalidate = useCallback(() => {
+        planEpochRef.current += 1;
         inflightRef.current += 1;
         setPlanMode(null);
         setPlanResult(null);
@@ -216,7 +218,7 @@ export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePl
             if (!current?.active || current.busy || current.ply_count < 1) {
                 return current;
             }
-            const ticket = ++inflightRef.current;
+            const epochAtSubmit = planEpochRef.current;
             const anchorGeneration = current.anchorGeneration;
             const movesUci = current.moves.map((m) => m.uci);
             const note = current.note;
@@ -224,7 +226,7 @@ export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePl
             void (async () => {
                 try {
                     const result = await api.postPlanCheck(anchorGeneration, movesUci, note);
-                    if (ticket !== inflightRef.current) {
+                    if (epochAtSubmit !== planEpochRef.current) {
                         return;
                     }
                     if (getLiveGeneration() !== anchorGeneration) {
@@ -233,7 +235,7 @@ export function usePlanMode({ api, getLiveGeneration, startFen, onError }: UsePl
                     setPlanResult(result);
                     setPlanMode(null);
                 } catch (err) {
-                    if (ticket !== inflightRef.current) {
+                    if (epochAtSubmit !== planEpochRef.current) {
                         return;
                     }
                     setPlanMode((s) => (s ? { ...s, busy: false } : s));

@@ -2,12 +2,12 @@ import PlanningBanner from '@/components/play/PlanningBanner';
 import PlanModePanel from '@/components/play/PlanModePanel';
 import Play from '@/pages/Play';
 import { canEnterPlan, usePlanMode } from '@/hooks/usePlanMode';
+import { usePlaySession } from '@/hooks/usePlaySession';
 import type { PlayApiClient } from '@/lib/playApi';
 import { emptyMaterial, mockPlayStatus } from '@/test/fixtures/playStatus';
-import CapturedPieces from '@/components/play/CapturedPieces';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PlanCheckResponse, PlanLegalResponse } from '@/types/play';
+import type { PlanCheckResponse, PlanLegalResponse, PlayStatus } from '@/types/play';
 
 function legalResponse(overrides: Partial<PlanLegalResponse> = {}): PlanLegalResponse {
     return {
@@ -22,6 +22,42 @@ function legalResponse(overrides: Partial<PlanLegalResponse> = {}): PlanLegalRes
         material: emptyMaterial,
         ...overrides,
     };
+}
+
+function baseApi(overrides: Partial<PlayApiClient> = {}): PlayApiClient {
+    return {
+        getGames: vi.fn(async () => ({ games: [] })),
+        getPgn: vi.fn(async () => ''),
+        getStatus: vi.fn(),
+        getProfile: vi.fn(),
+        postMove: vi.fn(),
+        postMoveCoach: vi.fn(),
+        postNewGame: vi.fn(async () => mockPlayStatus({ generation: 10 })),
+        postModel: vi.fn(),
+        postLevel: vi.fn(),
+        postUndo: vi.fn(async () => mockPlayStatus({ generation: 99 })),
+        postResign: vi.fn(async () => mockPlayStatus({ generation: 11, status: 'completed' })),
+        postDraw: vi.fn(),
+        postLoadGame: vi.fn(async () => mockPlayStatus({ generation: 12 })),
+        postPlanLegal: vi.fn(async () => legalResponse()),
+        postPlanCheck: vi.fn(),
+        ...overrides,
+    } as PlayApiClient;
+}
+
+async function waitForPlanReady() {
+    await waitFor(() =>
+        expect(screen.getByTestId('plan-mode-panel')).toHaveAttribute('data-busy', 'false'),
+    );
+}
+
+async function planMoveE4() {
+    await waitForPlanReady();
+    fireEvent.click(document.querySelector('[data-square="e2"]')!);
+    fireEvent.click(document.querySelector('[data-square="e4"]')!);
+    await waitFor(() =>
+        expect(screen.getByTestId('plan-mode-panel')).toHaveAttribute('data-busy', 'false'),
+    );
 }
 
 describe('canEnterPlan', () => {
@@ -101,22 +137,6 @@ describe('PlanModePanel', () => {
         );
         expect(screen.getByTestId('plan-undo')).toBeDisabled();
         expect(screen.getByTestId('plan-done')).toBeDisabled();
-    });
-});
-
-describe('plan material on captured strips', () => {
-    afterEach(() => cleanup());
-
-    it('renders server plan material without client counting', () => {
-        const material = {
-            ...emptyMaterial,
-            white_captured: ['Q'],
-            black_captured: ['n'],
-        };
-        const { container } = render(
-            <CapturedPieces material={material} humanColor="white" side="player" />,
-        );
-        expect(container.textContent).toContain('♕');
     });
 });
 
@@ -205,91 +225,246 @@ describe('usePlanMode', () => {
     });
 });
 
+describe('generation change vs coach refresh', () => {
+    afterEach(() => cleanup());
+
+    function PlanRefreshHarness({ api }: { api: PlayApiClient }) {
+        const session = usePlaySession({
+            initial: mockPlayStatus({ generation: 7, can_plan: true }),
+            api,
+        });
+        const plan = usePlanMode({
+            api,
+            getLiveGeneration: () => session.generationRef.current,
+            startFen: mockPlayStatus().fen,
+        });
+        return (
+            <div>
+                <button type="button" data-testid="enter-plan" onClick={() => plan.enterPlan()}>
+                    Enter
+                </button>
+                <button
+                    type="button"
+                    data-testid="refresh-status"
+                    onClick={() => void session.refreshStatus()}
+                >
+                    Refresh
+                </button>
+                {plan.planMode?.active ? <span data-testid="plan-active">yes</span> : null}
+            </div>
+        );
+    }
+
+    it('keeps plan active when refresh returns the same generation', async () => {
+        const statusWithCoach: PlayStatus = mockPlayStatus({
+            generation: 7,
+            coaching_cards: [{ ply_index: 1, kind: 'coach', content: 'Nice.' }],
+        });
+        const api = baseApi({
+            postPlanLegal: vi.fn(async () => legalResponse()),
+            getStatus: vi.fn(async () => statusWithCoach),
+        });
+        render(<PlanRefreshHarness api={api} />);
+        fireEvent.click(screen.getByTestId('enter-plan'));
+        await waitFor(() => expect(screen.getByTestId('plan-active')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('refresh-status'));
+        await waitFor(() => expect(api.getStatus).toHaveBeenCalled());
+        expect(screen.getByTestId('plan-active')).toBeInTheDocument();
+    });
+});
+
 describe('Play plan integration', () => {
     afterEach(() => cleanup());
 
-    function buildApi(overrides: Partial<PlayApiClient> = {}) {
-        const postMove = vi.fn();
-        const postPlanLegal = vi.fn(async (_g: number, moves: string[]) => {
-            if (moves.length >= 8) {
-                return legalResponse({
-                    ply_count: 8,
-                    san_list: moves.map(() => 'x'),
-                    is_game_over: false,
-                });
-            }
-            if (moves.length === 9) {
-                return legalResponse({ ply_count: 9, is_game_over: true, termination: 'checkmate' });
-            }
-            return legalResponse({
-                ply_count: moves.length,
-                san_list: moves.map(() => 'e4'),
-                material: {
-                    ...emptyMaterial,
-                    white_captured: ['p'],
-                    black_captured: [],
-                },
-            });
+    it('shows planning banner and never calls postMove', async () => {
+        const api = baseApi({
+            postPlanLegal: vi.fn(async () => legalResponse()),
         });
-        const postPlanCheck = vi.fn(
-            async (): Promise<PlanCheckResponse> => ({
-                plan_id: 'p1',
-                anchor_ply: 0,
-                start_fen: mockPlayStatus().fen,
-                human_color: 'white',
-                note: '',
-                holds: true,
-                break_ply: null,
-                break_kind: null,
-                opponent_had_better: false,
-                summary: 'Solid plan.',
-                plies: [],
-                move_verdicts: ['ok'],
-                show_me: { plan_frames: [], refutation_frames: [] },
-            }),
-        );
-        const postUndo = vi.fn(async () => mockPlayStatus({ generation: 99 }));
-        return {
-            getGames: vi.fn(async () => ({ games: [] })),
-            getPgn: vi.fn(async () => ''),
-            getStatus: vi.fn(),
-            getProfile: vi.fn(),
-            postMove,
-            postMoveCoach: vi.fn(),
-            postNewGame: vi.fn(async () => mockPlayStatus({ generation: 10 })),
-            postModel: vi.fn(),
-            postLevel: vi.fn(),
-            postUndo,
-            postResign: vi.fn(async () => mockPlayStatus({ generation: 11 })),
-            postDraw: vi.fn(),
-            postLoadGame: vi.fn(async () => mockPlayStatus({ generation: 12 })),
-            postPlanLegal,
-            postPlanCheck,
-            ...overrides,
-        } as PlayApiClient;
-    }
-
-    it('shows planning banner and never calls postMove while stepping', async () => {
-        const api = buildApi();
         render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
-
         fireEvent.click(screen.getByTestId('control-plan'));
         await waitFor(() => expect(screen.getByTestId('planning-banner')).toBeInTheDocument());
-
         fireEvent.click(screen.getByTestId('plan-cancel'));
         await waitFor(() => expect(screen.queryByTestId('planning-banner')).not.toBeInTheDocument());
-
         expect(api.postMove).not.toHaveBeenCalled();
-        expect(api.postPlanLegal).toHaveBeenCalled();
     });
 
-    it('clears planning on live undo', async () => {
-        const api = buildApi();
-        render(<Play {...mockPlayStatus({ can_plan: true, undo_enabled: true })} api={api} />);
+    it('renders server plan material on captured strips while planning', async () => {
+        const planMaterial = {
+            ...emptyMaterial,
+            white_captured: ['Q'],
+            black_captured: [],
+        };
+        const api = baseApi({
+            postPlanLegal: vi.fn(async () => legalResponse({ material: planMaterial })),
+        });
+        render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
         fireEvent.click(screen.getByTestId('control-plan'));
         await waitFor(() => screen.getByTestId('planning-banner'));
+        expect(screen.getByTestId('captured-player').textContent).toContain('♕');
+    });
 
+    it('shows eight_plies stop reason in Play flow', async () => {
+        const api = baseApi({
+            postPlanLegal: vi.fn(async (_g, moves) =>
+                legalResponse({
+                    san_list: moves.map(() => 'e4'),
+                    ...(moves.length >= 8
+                        ? { legal_moves: {}, ply_count: 8 }
+                        : {
+                              legal_moves: { e2: [{ to: 'e4', uci: 'e2e4' }] },
+                              ply_count: moves.length,
+                          }),
+                }),
+            ),
+        });
+        render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        fireEvent.click(screen.getByTestId('control-plan'));
+        await waitFor(() => expect(screen.queryByTestId('plan-stop-reason')).not.toBeInTheDocument());
+        for (let i = 0; i < 8; i += 1) {
+            await planMoveE4();
+            await waitFor(() => expect(api.postPlanLegal).toHaveBeenCalledTimes(i + 2));
+        }
+        await waitFor(() =>
+            expect(screen.getByTestId('plan-stop-reason')).toHaveTextContent('8 plies'),
+        );
+    });
+
+    it('shows game_over stop reason in Play flow', async () => {
+        const api = baseApi({
+            postPlanLegal: vi.fn(async (_g, moves) => {
+                if (moves.length >= 1) {
+                    return legalResponse({
+                        ply_count: 1,
+                        is_game_over: true,
+                        termination: 'checkmate',
+                        legal_moves: {},
+                    });
+                }
+                return legalResponse();
+            }),
+        });
+        render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        fireEvent.click(screen.getByTestId('control-plan'));
+        await waitFor(() => screen.getByTestId('planning-banner'));
+        await planMoveE4();
+        await waitFor(() =>
+            expect(screen.getByTestId('plan-stop-reason')).toHaveTextContent('checkmate'),
+        );
+    });
+
+    it('ignores Undo, Done, and board while plan legal is in flight', async () => {
+        let resolveLegal!: (value: PlanLegalResponse) => void;
+        const postPlanLegal = vi.fn(
+            () =>
+                new Promise<PlanLegalResponse>((res) => {
+                    resolveLegal = res;
+                }),
+        );
+        const api = baseApi({ postPlanLegal });
+        render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        fireEvent.click(screen.getByTestId('control-plan'));
+        await waitFor(() =>
+            expect(screen.getByTestId('plan-mode-panel')).toHaveAttribute('data-busy', 'true'),
+        );
+        expect(screen.getByTestId('plan-undo')).toBeDisabled();
+        expect(screen.getByTestId('plan-done')).toBeDisabled();
+        await act(async () => {
+            resolveLegal(legalResponse());
+        });
+        await waitForPlanReady();
+
+        let resolveBusy!: (value: PlanLegalResponse) => void;
+        postPlanLegal.mockImplementationOnce(
+            () =>
+                new Promise<PlanLegalResponse>((res) => {
+                    resolveBusy = res;
+                }),
+        );
+        fireEvent.click(document.querySelector('[data-square="e2"]')!);
+        fireEvent.click(document.querySelector('[data-square="e4"]')!);
+        await waitFor(() =>
+            expect(screen.getByTestId('plan-mode-panel')).toHaveAttribute('data-busy', 'true'),
+        );
+        expect(screen.getByTestId('plan-undo')).toBeDisabled();
+        fireEvent.click(screen.getByTestId('plan-done'));
+        fireEvent.click(screen.getByTestId('plan-undo'));
+        expect(postPlanLegal).toHaveBeenCalledTimes(2);
+        await act(async () => {
+            resolveBusy(legalResponse({ ply_count: 1 }));
+        });
+    });
+
+    it('clears planning on live undo, resign, and load', async () => {
+        const api = baseApi({
+            postPlanLegal: vi.fn(async () => legalResponse()),
+        });
+        const { rerender } = render(
+            <Play {...mockPlayStatus({ can_plan: true, undo_enabled: true })} api={api} />,
+        );
+        const enter = async () => {
+            fireEvent.click(screen.getByTestId('control-plan'));
+            await waitFor(() => screen.getByTestId('planning-banner'));
+        };
+        await enter();
         fireEvent.click(screen.getByTestId('control-undo'));
         await waitFor(() => expect(screen.queryByTestId('planning-banner')).not.toBeInTheDocument());
+
+        rerender(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        await enter();
+        fireEvent.click(screen.getByTestId('control-resign'));
+        await waitFor(() => expect(screen.queryByTestId('planning-banner')).not.toBeInTheDocument());
+
+        rerender(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        await enter();
+        fireEvent.click(screen.getByTestId('control-new'));
+        const confirm = await screen.findByTestId('new-game-confirm');
+        fireEvent.click(confirm);
+        await waitFor(() => expect(screen.queryByTestId('planning-banner')).not.toBeInTheDocument());
+    });
+
+    it('ignores delayed plan check after resign', async () => {
+        let resolveCheck!: (v: PlanCheckResponse) => void;
+        const postPlanCheck = vi.fn(
+            () =>
+                new Promise<PlanCheckResponse>((res) => {
+                    resolveCheck = res;
+                }),
+        );
+        const postPlanLegal = vi.fn(async (_g, moves) =>
+            legalResponse({
+                ply_count: moves.length,
+                san_list: moves.length ? ['e4'] : [],
+            }),
+        );
+        const api = baseApi({ postPlanLegal, postPlanCheck });
+        render(<Play {...mockPlayStatus({ can_plan: true })} api={api} />);
+        fireEvent.click(screen.getByTestId('control-plan'));
+        await waitFor(() => screen.getByTestId('planning-banner'));
+        await planMoveE4();
+        await waitFor(() => expect(screen.getByTestId('plan-done')).toBeEnabled());
+        fireEvent.click(screen.getByTestId('plan-done'));
+        await waitFor(() =>
+            expect(screen.getByTestId('plan-mode-panel')).toHaveAttribute('data-busy', 'true'),
+        );
+        fireEvent.click(screen.getByTestId('control-resign'));
+        await waitFor(() => expect(api.postResign).toHaveBeenCalled());
+        await act(async () => {
+            resolveCheck({
+                plan_id: 'late',
+                anchor_ply: 0,
+                start_fen: '',
+                human_color: 'white',
+                note: '',
+                holds: false,
+                break_ply: 0,
+                break_kind: null,
+                opponent_had_better: false,
+                summary: 'late',
+                plies: [],
+                move_verdicts: ['late verdict'],
+                show_me: { plan_frames: [], refutation_frames: [] },
+            });
+        });
+        expect(screen.queryByTestId('plan-verdict-card')).not.toBeInTheDocument();
     });
 });

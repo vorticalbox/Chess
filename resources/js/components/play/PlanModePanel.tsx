@@ -20,7 +20,11 @@ export default function PlanModePanel({
     const doneEnabled = plyCount >= 1 && !busy;
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-slate-900/80 p-3">
+        <div
+            data-testid="plan-mode-panel"
+            data-busy={busy ? 'true' : 'false'}
+            className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-slate-900/80 p-3"
+        >
             <label className="text-xs text-slate-300" htmlFor="plan-note">
                 What are you trying to do?
             </label>
