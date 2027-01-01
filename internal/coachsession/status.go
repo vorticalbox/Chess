@@ -170,7 +170,7 @@ func (s *ChessCoachSession) buildHistoryFrames(humanIsWhite bool) ([]HistoryFram
 		Ply:      0,
 		FEN:      startFEN,
 		Role:     frameRole(0, forkPly, onFork),
-		BranchID: frameBranchID(0, forkPly, onFork, activeID),
+		BranchID: s.historyFrameBranchID(0, forkPly, onFork, activeID),
 		Material: materialJSON(startMat, humanIsWhite),
 	})
 	codec := chess.UCI()
@@ -196,7 +196,7 @@ func (s *ChessCoachSession) buildHistoryFrames(humanIsWhite bool) ([]HistoryFram
 			From:     from,
 			To:       to,
 			Role:     frameRole(ply, forkPly, onFork),
-			BranchID: frameBranchID(ply, forkPly, onFork, activeID),
+			BranchID: s.historyFrameBranchID(ply, forkPly, onFork, activeID),
 			Material: materialJSON(mat, humanIsWhite),
 		})
 		last = &LastMove{From: from, To: to, UCI: uci, SAN: sanText}
@@ -212,11 +212,50 @@ func frameRole(ply, forkPly int, onFork bool) string {
 	return "live"
 }
 
-func frameBranchID(ply, forkPly int, onFork bool, activeID string) string {
-	if onFork && ply <= forkPly {
-		return coachstore.MainBranchID
+func (s *ChessCoachSession) historyFrameBranchID(ply, forkPly int, onFork bool, activeID string) string {
+	if !onFork || ply > forkPly {
+		return activeID
 	}
-	return activeID
+	return s.prefixOwnerBranchID(ply, activeID)
+}
+
+// prefixOwnerBranchID returns the branch that owns global ply in muted prefix UI.
+// First-level fork prefix (ply <= parent fork_ply) is main; deeper prefix plies
+// through a nested fork's fork_ply belong to the parent fork that played them.
+func (s *ChessCoachSession) prefixOwnerBranchID(ply int, activeID string) string {
+	child := branchRow(s.loaded, activeID)
+	for child != nil && child.ID != coachstore.MainBranchID {
+		parentID := coachstore.MainBranchID
+		if child.ParentBranchID != nil && *child.ParentBranchID != "" {
+			parentID = *child.ParentBranchID
+		}
+		if parentID == coachstore.MainBranchID {
+			return coachstore.MainBranchID
+		}
+		parent := branchRow(s.loaded, parentID)
+		if parent == nil {
+			break
+		}
+		parentForkPly := int(parent.ForkPly)
+		childForkPly := int(child.ForkPly)
+		if ply > parentForkPly && ply <= childForkPly {
+			return parentID
+		}
+		child = parent
+	}
+	return coachstore.MainBranchID
+}
+
+func branchRow(loaded *coachstore.LoadedGame, id string) *coachstore.GameBranch {
+	if loaded == nil {
+		return nil
+	}
+	for i := range loaded.Branches {
+		if loaded.Branches[i].ID == id {
+			return &loaded.Branches[i]
+		}
+	}
+	return nil
 }
 
 func (s *ChessCoachSession) statusForkFields() (int, []HistoryFrame, *string, *string) {
@@ -229,7 +268,6 @@ func (s *ChessCoachSession) statusForkFields() (int, []HistoryFrame, *string, *s
 			prefix = append(prefix, frames[:forkPly+1]...)
 			for i := range prefix {
 				prefix[i].Role = "prefix"
-				prefix[i].BranchID = coachstore.MainBranchID
 			}
 		}
 	}
