@@ -30,6 +30,15 @@ func (s *Store) AppendChatMessage(ctx context.Context, msg *ChatMessage) error {
 	return model.Create(ctx, msg)
 }
 
+// DeleteChatMessageByID removes one chat_messages row by primary key.
+func (s *Store) DeleteChatMessageByID(ctx context.Context, id int64) error {
+	if id == 0 {
+		return fmt.Errorf("coachstore: chat message id is required")
+	}
+	ctx = s.Context(ctx)
+	return model.Delete(ctx, &ChatMessage{ID: id})
+}
+
 // ListChatMessages returns every chat_messages row for gameID, ordered by id ASC.
 func (s *Store) ListChatMessages(ctx context.Context, gameID string) ([]ChatMessage, error) {
 	ctx = s.Context(ctx)
