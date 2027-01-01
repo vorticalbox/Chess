@@ -83,6 +83,11 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error
 
 	pending = applyProviderOptions(pending, c.cfg, budget, openaiReasoning, anthropicThinking)
 
+	pending, err = attachChatTools(pending, req.Tools, anthropicThinking)
+	if err != nil {
+		return ChatResponse{}, err
+	}
+
 	if len(req.JSONSchema) > 0 {
 		schema, err := parseJSONSchema(req.JSONSchema)
 		if err != nil {
@@ -107,6 +112,49 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error
 		return ChatResponse{}, wrapChatError(err)
 	}
 	return normalizeChatResponse(res.Text, res.Usage, res.FinishReason, res.ToolCalls), nil
+}
+
+func attachChatTools(pending ai.Pending[string], defs []ToolDef, anthropicThinking bool) (ai.Pending[string], error) {
+	if len(defs) == 0 {
+		return pending, nil
+	}
+	tools, err := coachClientTools(defs)
+	if err != nil {
+		return pending, err
+	}
+	pending = pending.Tools(tools...)
+	if anthropicThinking {
+		pending = pending.ToolChoice(ai.ToolChoiceAuto)
+	}
+	return pending, nil
+}
+
+func coachClientTools(defs []ToolDef) ([]ai.Tool, error) {
+	tools := make([]ai.Tool, 0, len(defs))
+	for _, def := range defs {
+		name := strings.TrimSpace(def.Name)
+		if name == "" {
+			return nil, fmt.Errorf("coachllm: tool name is empty")
+		}
+		schema, err := parseToolParameters(name, def.Parameters)
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, ai.Client(name, strings.TrimSpace(def.Description), schema))
+	}
+	return tools, nil
+}
+
+func parseToolParameters(toolName string, raw json.RawMessage) (ai.Schema, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ai.NoInput, nil
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return ai.Schema{}, fmt.Errorf("coachllm: tool %q parameters: %w", toolName, err)
+	}
+	return ai.Schema{Name: toolName, Raw: decoded}, nil
 }
 
 func applyProviderOptions(pending ai.Pending[string], cfg Config, budget int, openaiReasoning, anthropicThinking bool) ai.Pending[string] {

@@ -499,6 +499,259 @@ func TestChat_anthropic_excludesThinkingFromContent(t *testing.T) {
 	}
 }
 
+func TestChat_openai_toolCalls(t *testing.T) {
+	runCoachToolCallTest(t, apiOpenAI, "sk-test-openai", "gpt-4o-mini", false)
+}
+
+func TestChat_ollama_toolCalls(t *testing.T) {
+	runCoachToolCallTest(t, apiOllama, "", "qwen3:8b", false)
+}
+
+func TestChat_anthropic_toolCalls(t *testing.T) {
+	runCoachToolCallTest(t, apiAnthropic, "sk-ant-test", "claude-sonnet-4-6", false)
+}
+
+func TestChat_anthropic_thinking_toolCalls(t *testing.T) {
+	runCoachToolCallTest(t, apiAnthropic, "sk-ant-test", "claude-sonnet-4-6", true)
+}
+
+func runCoachToolCallTest(t *testing.T, api, apiKey, model string, anthropicThinking bool) {
+	t.Helper()
+
+	tool := sampleHighlightSquaresTool()
+	wantArgs := json.RawMessage(`{"squares":["e4","e5"],"role":"focus"}`)
+	var rec *chatCapture
+	switch api {
+	case apiAnthropic:
+		rec = startAnthropicChatServerWithToolUse(t, model, "Marked squares.", []map[string]any{
+			{"type": "text", "text": "Marked squares."},
+			{
+				"type":  "tool_use",
+				"id":    "tu_hs_1",
+				"name":  "highlight_squares",
+				"input": map[string]any{"squares": []any{"e4", "e5"}, "role": "focus"},
+			},
+		})
+	default:
+		rec = startOpenAIChatServerWithToolCalls(t, model, "Marked squares.", []map[string]any{{
+			"id":   "call_hs_1",
+			"type": "function",
+			"function": map[string]any{
+				"name":      "highlight_squares",
+				"arguments": string(wantArgs),
+			},
+		}})
+	}
+
+	ctx := laravelTestContext(t)
+	cfg := Config{
+		API:     api,
+		BaseURL: rec.server.URL,
+		APIKey:  apiKey,
+		Model:   model,
+		Timeout: 5 * time.Second,
+	}
+	if anthropicThinking {
+		cfg.AnthropicThinkingBudget = 2048
+	}
+	llm := mustNewClient(t, cfg)
+
+	res, err := llm.Chat(ctx, ChatRequest{
+		Messages: []ChatMessage{{Role: "user", Content: "Highlight the central squares."}},
+		Tools:    []ToolDef{tool},
+	})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if res.Content != "Marked squares." {
+		t.Fatalf("Content = %q, want Marked squares.", res.Content)
+	}
+	if len(res.ToolCalls) != 1 {
+		t.Fatalf("ToolCalls len = %d, want 1", len(res.ToolCalls))
+	}
+	call := res.ToolCalls[0]
+	if call.Name != "highlight_squares" {
+		t.Fatalf("ToolCalls[0].Name = %q, want highlight_squares", call.Name)
+	}
+	if !jsonEqual(t, call.Arguments, wantArgs) {
+		t.Fatalf("ToolCalls[0].Arguments = %s, want %s", call.Arguments, wantArgs)
+	}
+
+	body := rec.body(t)
+	assertRequestIncludesHighlightTool(t, body, api)
+	assertToolChoiceNotForced(t, body)
+	if anthropicThinking {
+		thinkingBody, ok := body["thinking"].(map[string]any)
+		if !ok {
+			t.Fatalf("thinking missing: %#v", body["thinking"])
+		}
+		if thinkingBody["type"] != "enabled" {
+			t.Fatalf("thinking.type = %#v, want enabled", thinkingBody["type"])
+		}
+		if choice, ok := body["tool_choice"].(map[string]any); !ok || choice["type"] != "auto" {
+			t.Fatalf("tool_choice = %#v, want type auto under extended thinking", body["tool_choice"])
+		}
+	}
+}
+
+func sampleHighlightSquaresTool() ToolDef {
+	return ToolDef{
+		Name:        "highlight_squares",
+		Description: "Highlight chess squares on the board.",
+		Parameters: json.RawMessage(`{
+			"type": "object",
+			"properties": {
+				"squares": {"type": "array", "items": {"type": "string"}},
+				"role": {"type": "string"}
+			},
+			"required": ["squares"]
+		}`),
+	}
+}
+
+func startOpenAIChatServerWithToolCalls(t *testing.T, model, content string, toolCalls []map[string]any) *chatCapture {
+	t.Helper()
+	rec := &chatCapture{}
+	rec.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONBody(t, r)
+		rec.mu.Lock()
+		rec.gotPath = r.URL.Path
+		rec.gotBody = body
+		rec.mu.Unlock()
+		writeOpenAIChatWithToolCalls(w, model, content, toolCalls)
+	}))
+	t.Cleanup(rec.server.Close)
+	return rec
+}
+
+func startAnthropicChatServerWithToolUse(t *testing.T, model, text string, blocks []map[string]any) *chatCapture {
+	t.Helper()
+	rec := &chatCapture{}
+	rec.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONBody(t, r)
+		rec.mu.Lock()
+		rec.gotPath = r.URL.Path
+		rec.gotBody = body
+		rec.mu.Unlock()
+		writeAnthropicChatBlocks(w, model, "tool_use", blocks)
+	}))
+	t.Cleanup(rec.server.Close)
+	return rec
+}
+
+func writeOpenAIChatWithToolCalls(w http.ResponseWriter, model, content string, toolCalls []map[string]any) {
+	message := map[string]any{
+		"role":    "assistant",
+		"content": content,
+	}
+	finish := "stop"
+	if len(toolCalls) > 0 {
+		message["tool_calls"] = toolCalls
+		finish = "tool_calls"
+	}
+	writeJSON(w, map[string]any{
+		"id":    "chatcmpl-test",
+		"model": model,
+		"choices": []map[string]any{{
+			"index":         0,
+			"message":       message,
+			"finish_reason": finish,
+		}},
+		"usage": map[string]any{
+			"prompt_tokens":     3,
+			"completion_tokens": 4,
+		},
+	})
+}
+
+func jsonEqual(t *testing.T, got, want json.RawMessage) bool {
+	t.Helper()
+	var gotVal, wantVal any
+	if err := json.Unmarshal(got, &gotVal); err != nil {
+		t.Fatalf("decode got arguments: %v", err)
+	}
+	if err := json.Unmarshal(want, &wantVal); err != nil {
+		t.Fatalf("decode want arguments: %v", err)
+	}
+	return reflectDeepEqual(gotVal, wantVal)
+}
+
+func reflectDeepEqual(a, b any) bool {
+	ag, okA := a.(map[string]any)
+	bg, okB := b.(map[string]any)
+	if okA && okB {
+		if len(ag) != len(bg) {
+			return false
+		}
+		for k, av := range ag {
+			bv, ok := bg[k]
+			if !ok || !reflectDeepEqual(av, bv) {
+				return false
+			}
+		}
+		return true
+	}
+	as, okAS := a.([]any)
+	bs, okBS := b.([]any)
+	if okAS && okBS {
+		if len(as) != len(bs) {
+			return false
+		}
+		for i := range as {
+			if !reflectDeepEqual(as[i], bs[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return a == b
+}
+
+func assertRequestIncludesHighlightTool(t *testing.T, body map[string]any, api string) {
+	t.Helper()
+	switch api {
+	case apiAnthropic:
+		tools, ok := body["tools"].([]any)
+		if !ok || len(tools) == 0 {
+			t.Fatalf("tools missing from anthropic request: %#v", body["tools"])
+		}
+		found := false
+		for _, raw := range tools {
+			tool, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if tool["name"] == "highlight_squares" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("anthropic tools missing highlight_squares: %#v", body["tools"])
+		}
+	default:
+		tools, ok := body["tools"].([]any)
+		if !ok || len(tools) == 0 {
+			t.Fatalf("tools missing from request: %#v", body["tools"])
+		}
+		found := false
+		for _, raw := range tools {
+			tool, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			fn, _ := tool["function"].(map[string]any)
+			if fn["name"] == "highlight_squares" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("openai-compatible tools missing highlight_squares: %#v", body["tools"])
+		}
+	}
+}
+
 func TestChat_ollama_neverDisablesThinking(t *testing.T) {
 	rec := startOpenAIChatServer(t, "qwen3:8b", "ok")
 	ctx := laravelTestContext(t)
