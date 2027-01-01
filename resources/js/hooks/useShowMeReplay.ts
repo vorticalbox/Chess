@@ -44,17 +44,19 @@ export function useShowMeReplay() {
     }, []);
 
     const startShowMe = useCallback(
-        (planFrames: ReplayFrame[], refutationFrames: ReplayFrame[]) => {
+        (
+            planFrames: ReplayFrame[],
+            refutationFrames: ReplayFrame[],
+            options?: { anchorFen?: string; anchorLabel?: string },
+        ) => {
             cancelShowMe();
             const runId = ++runIdRef.current;
             const allPlan = planFrames ?? [];
             const allRefute = refutationFrames ?? [];
 
-            if (allPlan.length === 0 && allRefute.length === 0) {
+            if (allPlan.length === 0 && allRefute.length === 0 && !options?.anchorFen) {
                 return;
             }
-
-            setShowMe({ active: true, phase: 'plan', previewState: null });
 
             let index = 0;
 
@@ -108,6 +110,23 @@ export function useShowMeReplay() {
                 showFrame(frame, 'refute', `Refutation — ${frame.san}`, playRefute);
             };
 
+            const anchorFen = options?.anchorFen;
+            if (anchorFen) {
+                setShowMe({
+                    active: true,
+                    phase: 'plan',
+                    previewState: {
+                        fen: anchorFen,
+                        last_move: null,
+                        check_square: null,
+                        label: options?.anchorLabel ?? 'Saved plan',
+                    },
+                });
+                schedule(playPlan, FRAME_MS);
+                return;
+            }
+
+            setShowMe({ active: true, phase: 'plan', previewState: null });
             playPlan();
         },
         [cancelShowMe, frameToPreview],
