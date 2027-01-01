@@ -62,14 +62,15 @@ func ChatAboutPlan(
 	opts ChatOpts,
 ) (ChatResult, error) {
 	effectiveAllow := input.AllowAnswer || input.RevealAnswer || messageRequestsReveal(input.ChatTurns)
-	switch input.Extract.Kind {
-	case ExtractAmbiguous:
+	explicitReveal := input.RevealAnswer || messageRequestsReveal(input.ChatTurns)
+	if input.Extract.Kind == ExtractAmbiguous && !explicitReveal {
 		return ChatResult{
 			Content:     RenderAmbiguousTemplate(),
 			Attempts:    1,
 			AllowAnswer: effectiveAllow,
 		}, nil
-	case ExtractIllegal:
+	}
+	if input.Extract.Kind == ExtractIllegal {
 		return ChatResult{
 			Content:     RenderIllegalTemplate(input.Extract.Token),
 			Attempts:    1,

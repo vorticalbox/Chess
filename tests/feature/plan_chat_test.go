@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/vorticalbox/chess/internal/coachsession"
+	"github.com/vorticalbox/chess/internal/planchat"
 )
 
 func postPlanChat(t *testing.T, client *laraveltest.Client, gen int64, fen, message string) coachsession.PlanChatResponse {
@@ -51,6 +52,27 @@ func TestPlanChatFenMismatch(t *testing.T) {
 		"fen":        "invalid",
 		"message":    "hello",
 	}).AssertStatus(http.StatusBadRequest)
+}
+
+func TestPlanChatRevealInsteadNotAmbiguous(t *testing.T) {
+	client := newPlayClient(t)
+	moves := []string{"e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d4", "e5d4", "e4e5"}
+	seedMainlineHistory(t, client, "", moves)
+	st := getStatus(t, client)
+	ambiguous := planchat.RenderAmbiguousTemplate()
+	res := postJSON(t, client, "/api/plan/chat", map[string]any{
+		"generation":    st.Generation,
+		"fen":           st.FEN,
+		"message":       "What should I play instead?",
+		"model":         "",
+		"reveal_answer": true,
+	}).AssertOK().JSON[coachsession.PlanChatResponse]()
+	if res.Content == ambiguous || strings.Contains(res.Content, "play that idea on the board in Plan mode") {
+		t.Fatalf("reveal treated as ambiguous: %+v", res)
+	}
+	if !res.AllowAnswer {
+		t.Fatalf("expected allow_answer after reveal: %+v", res)
+	}
 }
 
 func TestPlanChatConceptualC6Narrative(t *testing.T) {

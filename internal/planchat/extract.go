@@ -42,6 +42,9 @@ func ExtractChatMoves(pos *chess.Position, text string) ExtractResult {
 	if pos == nil || strings.TrimSpace(text) == "" {
 		return ExtractResult{Kind: ExtractNone}
 	}
+	if userMessageRequestsReveal(text) {
+		return ExtractResult{Kind: ExtractNone}
+	}
 
 	intent := hasMoveIntent(text)
 	if !intent && isPastTenseMoveNarrative(text) {

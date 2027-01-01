@@ -35,6 +35,19 @@ func TestExtractNoneConceptual(t *testing.T) {
 	}
 }
 
+func TestExtractNoneRevealInsteadPhrases(t *testing.T) {
+	pos := posAtFEN(t, c6FEN)
+	for _, text := range []string{
+		"What should I play instead?",
+		"Okay, what should I play instead?",
+	} {
+		res := planchat.ExtractChatMoves(pos, text)
+		if res.Kind != planchat.ExtractNone {
+			t.Fatalf("text %q: kind = %q, want none", text, res.Kind)
+		}
+	}
+}
+
 func TestExtractNoneConceptualSquareMentions(t *testing.T) {
 	pos := posAtFEN(t, c6FEN)
 	for _, text := range []string{
