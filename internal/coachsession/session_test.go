@@ -173,6 +173,113 @@ func TestMoveCoachFallbackWithoutLLM(t *testing.T) {
 	}
 }
 
+func TestNewGameUnmovedWithCoachContentStartsFreshAfterResume(t *testing.T) {
+	store := openTestCoachStore(t)
+	llm := coachllm.NewFakeCoachLLM()
+	s := newTestSession(t, store, llm)
+	ctx := context.Background()
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	oldID := st.Game.ID
+	s.mu.Lock()
+	unmoved := len(s.history) == 0
+	s.mu.Unlock()
+	if !unmoved {
+		t.Fatalf("expected unmoved mainline, plies=%d", len(s.history))
+	}
+	if _, err := s.CheckPlan(ctx, st.Generation, []string{"e2e4"}, "opening idea"); err != nil {
+		t.Fatalf("plan check: %v", err)
+	}
+	if _, err := s.PlanChat(ctx, st.Generation, st.FEN, "How should I develop?", "", false); err != nil {
+		t.Fatalf("plan chat: %v", err)
+	}
+	oldLoaded, err := store.LoadGame(ctx, oldID)
+	if err != nil {
+		t.Fatalf("load old game: %v", err)
+	}
+	if len(oldLoaded.Chat) == 0 || len(oldLoaded.Plans) == 0 {
+		t.Fatalf("setup: old game chat=%d plans=%d", len(oldLoaded.Chat), len(oldLoaded.Plans))
+	}
+	gen := s.Generation()
+	st, err = s.NewGame(ctx, gen, "white", "beginner")
+	if err != nil {
+		t.Fatalf("new game: %v", err)
+	}
+	if st.Game.ID == oldID {
+		t.Fatalf("expected new game_id, still %s", oldID)
+	}
+	if len(st.Chat) != 0 || len(st.Plans) != 0 {
+		t.Fatalf("new game should have empty coach data chat=%d plans=%d", len(st.Chat), len(st.Plans))
+	}
+	msgs, err := store.ListChatMessages(ctx, st.Game.ID)
+	if err != nil {
+		t.Fatalf("list chat: %v", err)
+	}
+	if len(msgs) != 0 {
+		t.Fatalf("persisted chat on new game: %+v", msgs)
+	}
+	plans, err := store.ListPlanBranches(ctx, st.Game.ID, nil)
+	if err != nil {
+		t.Fatalf("list plans: %v", err)
+	}
+	if len(plans) != 0 {
+		t.Fatalf("persisted plans on new game: %+v", plans)
+	}
+
+	s2, err := NewChessCoachSession(engine.NewFakeAnalysisEngine(), engine.NewFakeOpponentEngine(), store, llm)
+	if err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	resumed, err := s2.Status(ctx)
+	if err != nil {
+		t.Fatalf("status after resume: %v", err)
+	}
+	if resumed.Game.ID != st.Game.ID {
+		t.Fatalf("resume game %s != active %s", resumed.Game.ID, st.Game.ID)
+	}
+	abandoned, err := store.LoadGame(ctx, oldID)
+	if err != nil {
+		t.Fatalf("load abandoned game: %v", err)
+	}
+	if abandoned.Game.Status != coachstore.GameStatusAbandoned {
+		t.Fatalf("old game status %q want abandoned", abandoned.Game.Status)
+	}
+	if len(resumed.Chat) != 0 || len(resumed.Plans) != 0 {
+		t.Fatalf("resumed chat=%d plans=%d, want empty", len(resumed.Chat), len(resumed.Plans))
+	}
+	stillOld, err := store.LoadGame(ctx, oldID)
+	if err != nil {
+		t.Fatalf("reload old game: %v", err)
+	}
+	if len(stillOld.Chat) != len(oldLoaded.Chat) || len(stillOld.Plans) != len(oldLoaded.Plans) {
+		t.Fatalf("old game rows changed chat %d->%d plans %d->%d",
+			len(oldLoaded.Chat), len(stillOld.Chat), len(oldLoaded.Plans), len(stillOld.Plans))
+	}
+}
+
+func TestNewGameUnmovedWithoutCoachContentReusesGameID(t *testing.T) {
+	store := openTestCoachStore(t)
+	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())
+	ctx := context.Background()
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	oldID := st.Game.ID
+	st, err = s.NewGame(ctx, st.Generation, "white", "intermediate")
+	if err != nil {
+		t.Fatalf("new game: %v", err)
+	}
+	if st.Game.ID != oldID {
+		t.Fatalf("game id %s -> %s, want reuse", oldID, st.Game.ID)
+	}
+	if st.Game.LevelKey != "intermediate" {
+		t.Fatalf("level %q", st.Game.LevelKey)
+	}
+}
+
 func TestNewGameBlackEngineOpens(t *testing.T) {
 	store := openTestCoachStore(t)
 	s := newTestSession(t, store, coachllm.NewFakeCoachLLM())

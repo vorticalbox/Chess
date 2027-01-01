@@ -36,6 +36,7 @@ type CoachStore interface {
 
 	AppendChatMessage(ctx context.Context, msg *ChatMessage) error
 	ListChatMessages(ctx context.Context, gameID string) ([]ChatMessage, error)
+	GameHasPersistedCoachContent(ctx context.Context, gameID string) (bool, error)
 	DeleteChatMessagesAfterPly(ctx context.Context, gameID string, ply int64) error
 
 	RecordCoachingMetric(ctx context.Context, metric *CoachingMetric) error

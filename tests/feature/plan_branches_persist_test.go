@@ -11,6 +11,36 @@ import (
 	"github.com/vorticalbox/chess/services"
 )
 
+func TestNewGameOnUnmovedBoardClearsCoachAfterResume(t *testing.T) {
+	client1 := newPlayClient(t, sharedCoachDBEnv(t))
+	st := getStatus(t, client1)
+	oldID := st.Game.ID
+	_ = postPlanCheck(t, client1, st.Generation, []string{"e2e4"}, "note")
+	_ = postPlanChat(t, client1, st.Generation, st.FEN, "How should I open?")
+	st = getStatus(t, client1)
+	postWithCSRF(t, client1, "/api/new_game", map[string]any{
+		"generation": st.Generation,
+		"color":      "white",
+		"level":      "beginner",
+	}).AssertOK()
+	client2 := bootSecondClient(t, client1)
+	st2 := getStatus(t, client2)
+	if st2.Game.ID == oldID {
+		t.Fatalf("expected new game_id, still %s", oldID)
+	}
+	if len(st2.Chat) != 0 || len(st2.Plans) != 0 {
+		t.Fatalf("resumed coach data chat=%d plans=%d", len(st2.Chat), len(st2.Plans))
+	}
+	svc := servicesFromClient(t, client2)
+	oldLoaded, err := svc.Store.LoadGame(context.Background(), oldID)
+	if err != nil {
+		t.Fatalf("load old game: %v", err)
+	}
+	if len(oldLoaded.Plans) < 1 || len(oldLoaded.Chat) < 2 {
+		t.Fatalf("old game missing rows: plans=%d chat=%d", len(oldLoaded.Plans), len(oldLoaded.Chat))
+	}
+}
+
 func TestPlanBranchesPersistAcrossReload(t *testing.T) {
 	client1 := newPlayClient(t, sharedCoachDBEnv(t))
 	st := getStatus(t, client1)
