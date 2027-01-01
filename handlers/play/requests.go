@@ -103,3 +103,29 @@ func (f *LoadGameRequest) Rules() validation.Rules {
 		rule.Field(&f.GameID, rule.Required),
 	)
 }
+
+// PlanLegalRequest is POST /api/plan/legal input.
+type PlanLegalRequest struct {
+	Generation int64    `json:"generation"`
+	Moves      []string `json:"moves"`
+}
+
+func (f *PlanLegalRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+	)
+}
+
+// PlanCheckRequest is POST /api/plan/check input.
+type PlanCheckRequest struct {
+	Generation int64    `json:"generation"`
+	Moves      []string `json:"moves"`
+	Note       string   `json:"note"`
+}
+
+func (f *PlanCheckRequest) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Generation, rule.Required),
+		rule.Field(&f.Moves, rule.Required),
+	)
+}
