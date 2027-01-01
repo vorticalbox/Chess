@@ -122,8 +122,11 @@ func TestStockfishPosition4Ng4PlusBareFEN(t *testing.T) {
 	if last.PunishingFacts == nil || last.PunishingFacts.FromSquare != "h3" {
 		t.Fatalf("punishing %+v", last.PunishingFacts)
 	}
-	if last.PunishingFacts.WasLastToMove != nil {
-		t.Fatal("bare FEN should leave was_last_to_move unknown")
+	if last.PunishingFacts.WasLastToMove == nil {
+		t.Fatal("bare FEN with prior plan plies should set was_last_to_move false after Kh2")
+	}
+	if *last.PunishingFacts.WasLastToMove {
+		t.Fatal("h3 pawn was not the last mover after Kh2")
 	}
 }
 
@@ -143,8 +146,11 @@ func TestStockfishPosition4Ng4PlusWithHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := res.Plies[2]
-	if last.PunishingFacts == nil || last.PunishingFacts.WasLastToMove == nil || !*last.PunishingFacts.WasLastToMove {
-		t.Fatalf("with h2h3 history want was_last_to_move true, got %+v", last.PunishingFacts)
+	if last.PunishingFacts == nil || last.PunishingFacts.WasLastToMove == nil {
+		t.Fatalf("with mainline+h2h3 history want was_last_to_move set, got %+v", last.PunishingFacts)
+	}
+	if *last.PunishingFacts.WasLastToMove {
+		t.Fatal("last mover before Ng4+ is Kh2 on h2, not the h3 pawn")
 	}
 }
 

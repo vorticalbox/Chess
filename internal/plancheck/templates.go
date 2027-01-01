@@ -132,14 +132,15 @@ func mentionsMate(result Result) bool {
 }
 
 func plyNumberLabel(plyIndex int, humanColor string, startFEN string) string {
-	fullMove := fullmoveFromFEN(startFEN) + plyIndex/2
+	startFullmove := fullmoveFromFEN(startFEN)
 	isPlayer := plyIndex%2 == 0
 	if humanColor == "black" {
 		if isPlayer {
-			return fmt.Sprintf("%d...", fullMove)
+			return fmt.Sprintf("%d...", startFullmove+plyIndex/2)
 		}
-		return fmt.Sprintf("%d.", fullMove)
+		return fmt.Sprintf("%d.", startFullmove+plyIndex/2+1)
 	}
+	fullMove := startFullmove + plyIndex/2
 	if isPlayer {
 		return fmt.Sprintf("%d.", fullMove)
 	}

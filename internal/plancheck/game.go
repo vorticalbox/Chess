@@ -68,3 +68,32 @@ func gameLastMoveToSquare(g *chess.Game) (string, bool) {
 	}
 	return moves[len(moves)-1].To().String(), true
 }
+
+func priorPlanPlyDestination(anchor *chess.Game, planMoves []string, plyIndex int) (string, bool) {
+	if plyIndex <= 0 || plyIndex > len(planMoves) {
+		return "", false
+	}
+	pos, err := positionAfterPlanPrefix(anchor, planMoves, plyIndex-1)
+	if err != nil {
+		return "", false
+	}
+	move, err := chess.UCI().Decode(pos, planMoves[plyIndex-1])
+	if err != nil {
+		return "", false
+	}
+	return move.To().String(), true
+}
+
+func positionAfterPlanPrefix(anchor *chess.Game, planMoves []string, prefixLen int) (*chess.Position, error) {
+	sim, err := cloneGame(anchor)
+	if err != nil {
+		return nil, err
+	}
+	codec := chess.UCI()
+	for i := 0; i < prefixLen; i++ {
+		if _, err := sim.MoveText(planMoves[i], codec, nil); err != nil {
+			return nil, err
+		}
+	}
+	return sim.Position(), nil
+}
