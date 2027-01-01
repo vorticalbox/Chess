@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/vorticalbox/chess/internal/coachstore"
+	"github.com/vorticalbox/chess/internal/engine"
 	"github.com/vorticalbox/chess/internal/plancoach"
 	"github.com/vorticalbox/chess/internal/plancheck"
 )
@@ -49,16 +50,14 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 		s.mu.Unlock()
 		return PlanCoachResponse{}, ErrUnknownPlanID
 	}
-	result := entry.Result
 	anchorPly := entry.AnchorPly
-	planMoves := planMovesUCI(result)
 	note := entry.Note
 	if note == "" {
-		note = result.Note
+		note = entry.Result.Note
 	}
 	gameID := s.loaded.Game.ID
 	branchID := chatBranchID(s.loaded.Game.ActiveBranchID)
-	startFEN := result.StartFEN
+	startFEN := entry.Result.StartFEN
 	analysis := s.analysis
 	llm := s.llm
 	logger := s.logger
@@ -68,9 +67,9 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 	}
 	s.mu.Unlock()
 
-	facts, err := plancoach.BuildPlanCoachFacts(ctx, analysis, result, planMoves)
+	facts, err := s.lookupOrBuildPlanCoachFacts(ctx, generation, planID, analysis)
 	if err != nil {
-		return PlanCoachResponse{}, fmt.Errorf("coachsession: plan coach facts: %w", err)
+		return PlanCoachResponse{}, err
 	}
 	if note != "" {
 		facts.Note = note
@@ -131,6 +130,49 @@ func (s *ChessCoachSession) PlanCoach(ctx context.Context, generation int64, pla
 		Attempts:       coachRes.Attempts,
 		AllowAnswer:    s.allowAnswer,
 	}, nil
+}
+
+func (s *ChessCoachSession) lookupOrBuildPlanCoachFacts(
+	ctx context.Context,
+	generation int64,
+	planID string,
+	analysis engine.AnalysisEngine,
+) (plancoach.PlanCoachFacts, error) {
+	s.mu.Lock()
+	entry, ok := s.planCache[planID]
+	if !ok || entry.Generation != generation {
+		s.mu.Unlock()
+		return plancoach.PlanCoachFacts{}, ErrUnknownPlanID
+	}
+	if entry.CoachFacts != nil {
+		facts := *entry.CoachFacts
+		s.mu.Unlock()
+		return facts, nil
+	}
+	result := entry.Result
+	planMoves := planMovesUCI(result)
+	s.mu.Unlock()
+
+	facts, err := plancoach.BuildPlanCoachFacts(ctx, analysis, result, planMoves)
+	if err != nil {
+		return plancoach.PlanCoachFacts{}, fmt.Errorf("coachsession: plan coach facts: %w", err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if generation != s.generation {
+		return plancoach.PlanCoachFacts{}, ErrStaleGeneration
+	}
+	entry, ok = s.planCache[planID]
+	if !ok || entry.Generation != generation {
+		return plancoach.PlanCoachFacts{}, ErrUnknownPlanID
+	}
+	if entry.CoachFacts != nil {
+		return *entry.CoachFacts, nil
+	}
+	entry.CoachFacts = &facts
+	s.planCache[planID] = entry
+	return facts, nil
 }
 
 func planMovesUCI(result plancheck.Result) []string {
