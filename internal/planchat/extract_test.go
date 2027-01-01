@@ -35,6 +35,41 @@ func TestExtractNoneConceptual(t *testing.T) {
 	}
 }
 
+func TestExtractNoneConceptualSquareMentions(t *testing.T) {
+	pos := posAtFEN(t, c6FEN)
+	for _, text := range []string{
+		"their knight on f6 is strong",
+		"c6 looks solid",
+	} {
+		res := planchat.ExtractChatMoves(pos, text)
+		if res.Kind != planchat.ExtractNone {
+			t.Fatalf("text %q: kind = %q, want none; uci=%v token=%q", text, res.Kind, res.UCIMoves, res.Token)
+		}
+	}
+	start := posAtFEN(t, chess.StartingPosition().FEN())
+	res := planchat.ExtractChatMoves(start, "e4 is a common opening")
+	if res.Kind != planchat.ExtractNone {
+		t.Fatalf("kind = %q, want none; uci=%v", res.Kind, res.UCIMoves)
+	}
+}
+
+func TestExtractLineKeepsRepeatedSANTokens(t *testing.T) {
+	pos := posAtFEN(t, chess.StartingPosition().FEN())
+	res := planchat.ExtractChatMoves(pos, "What if I play Nf3, Nf6, Ng1, Ng8, Nf3?")
+	if res.Kind != planchat.ExtractLine {
+		t.Fatalf("kind = %q, want line; token=%q", res.Kind, res.Token)
+	}
+	if len(res.UCIMoves) != 5 {
+		t.Fatalf("plies = %d, want 5: %v", len(res.UCIMoves), res.UCIMoves)
+	}
+	want := []string{"g1f3", "g8f6", "f3g1", "f6g8", "g1f3"}
+	for i := range want {
+		if res.UCIMoves[i] != want[i] {
+			t.Fatalf("uci[%d] = %q, want %q (full %v)", i, res.UCIMoves[i], want[i], res.UCIMoves)
+		}
+	}
+}
+
 func TestExtractLineQxe5(t *testing.T) {
 	pos := posAtFEN(t, c6FEN)
 	res := planchat.ExtractChatMoves(pos, "What about Qxe5 instead?")

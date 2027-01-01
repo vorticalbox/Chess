@@ -49,6 +49,9 @@ func ExtractChatMoves(pos *chess.Position, text string) ExtractResult {
 	if !intent && isConceptualFollowUp(text) {
 		return ExtractResult{Kind: ExtractNone}
 	}
+	if !intent && !isExplicitMoveOnlyMessage(text) {
+		return ExtractResult{Kind: ExtractNone}
+	}
 
 	tokens := extractMoveTokens(text)
 	if intent && hasVaguePieceReference(text) {
@@ -98,6 +101,40 @@ func isPastTenseMoveNarrative(text string) bool {
 	return rePastPlayed.MatchString(text) ||
 		rePastPushed.MatchString(text) ||
 		rePastCaptured.MatchString(text)
+}
+
+func isExplicitMoveOnlyMessage(text string) bool {
+	words := wordTokenRE.FindAllString(text, -1)
+	if len(words) == 0 {
+		return false
+	}
+	hasMove := false
+	for _, w := range words {
+		w = normalizeMoveToken(w)
+		if w == "" {
+			continue
+		}
+		lower := strings.ToLower(w)
+		if lower == "and" || lower == "or" {
+			continue
+		}
+		if looksLikeMoveToken(w) {
+			hasMove = true
+			continue
+		}
+		return false
+	}
+	return hasMove
+}
+
+func looksLikeMoveToken(tok string) bool {
+	if uciTokenRE.MatchString(tok) {
+		return true
+	}
+	if chess.SAN().ValidateSyntax(tok) == nil {
+		return true
+	}
+	return sanGrammarRE.MatchString(tok)
 }
 
 func isConceptualFollowUp(text string) bool {
@@ -167,18 +204,12 @@ func extractMoveTokens(text string) []string {
 		raw = scanMoveTokens(text)
 	}
 
-	seen := make(map[string]struct{})
 	out := make([]string, 0, len(raw))
 	for _, tok := range raw {
 		tok = normalizeMoveToken(tok)
 		if tok == "" {
 			continue
 		}
-		key := strings.ToLower(tok)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
 		out = append(out, tok)
 	}
 	if len(out) > 8 {
