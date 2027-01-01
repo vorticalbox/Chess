@@ -106,10 +106,10 @@ type OpponentMoveResult struct {
 // are algebraic square names (CheckSquare is empty when the side to move is
 // not in check). FEN is the position after the move.
 type ReplayFrame struct {
-	UCI         string
-	SAN         string
-	From        string
-	To          string
-	FEN         string
-	CheckSquare string
+	UCI         string `json:"uci"`
+	SAN         string `json:"san"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	FEN         string `json:"fen"`
+	CheckSquare string `json:"check_square"`
 }
