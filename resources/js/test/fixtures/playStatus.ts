@@ -16,6 +16,7 @@ export function mockPlayStatus(overrides: Partial<PlayStatus> = {}): PlayStatus 
     return {
         fen: START_FEN,
         generation: 1,
+        allow_answer: false,
         legal_moves: {
             e2: [{ to: 'e4', uci: 'e2e4' }],
         },

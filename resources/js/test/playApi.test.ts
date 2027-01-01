@@ -71,4 +71,57 @@ describe('playApi', () => {
         const body = JSON.parse(String((call?.[1] as RequestInit).body));
         expect(body).toEqual({ generation: 3, game_id: 'abc-game' });
     });
+
+    it('includes CSRF on postPlanCoach and postHint', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            text: async () =>
+                JSON.stringify({
+                    level: 'nudge',
+                    content: 'x',
+                    fallback: false,
+                    fallback_reason: '',
+                    attempts: 1,
+                    allow_answer: false,
+                }),
+        })) as unknown as typeof fetch;
+
+        document.head.innerHTML = '<meta name="csrf-token" content="csrf-coach">';
+
+        const api = createPlayApi(fetchMock, () => readCsrfToken());
+        await api.postPlanCoach(2, 'plan-uuid', 'pointer', 'model-a');
+        await api.postHint(2, { level: 2, model: 'model-b' });
+
+        for (const path of ['/api/plan/coach', '/api/hint'] as const) {
+            const call = vi.mocked(fetchMock).mock.calls.find((c) => c[0] === path);
+            expect(call?.[1]).toEqual(
+                expect.objectContaining({
+                    credentials: 'same-origin',
+                    headers: expect.objectContaining({
+                        'X-CSRF-TOKEN': 'csrf-coach',
+                    }),
+                }),
+            );
+        }
+
+        const coachBody = JSON.parse(
+            String(vi.mocked(fetchMock).mock.calls.find((c) => c[0] === '/api/plan/coach')?.[1]?.body),
+        );
+        expect(coachBody).toEqual({
+            generation: 2,
+            plan_id: 'plan-uuid',
+            level: 'pointer',
+            model: 'model-a',
+        });
+
+        const hintBody = JSON.parse(
+            String(vi.mocked(fetchMock).mock.calls.find((c) => c[0] === '/api/hint')?.[1]?.body),
+        );
+        expect(hintBody).toEqual({
+            generation: 2,
+            level: 2,
+            reveal_answer: false,
+            model: 'model-b',
+        });
+    });
 });

@@ -1,0 +1,104 @@
+import type {
+    ChatMessage,
+    CoachRailHintEntry,
+    CoachRailPlanCoachEntry,
+    PlanCoachLevel,
+    PlanCoachUIAction,
+    SocraticHintUIAction,
+} from '@/types/play';
+
+export function parseUIActionsJson(raw: string): Record<string, unknown> | null {
+    if (!raw?.trim()) {
+        return null;
+    }
+    try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return parsed as Record<string, unknown>;
+        }
+    } catch {
+        return null;
+    }
+    return null;
+}
+
+function isPlanCoachAction(obj: Record<string, unknown>): obj is PlanCoachUIAction & Record<string, unknown> {
+    return (
+        obj.kind === 'plan_coach' &&
+        (obj.level === 'nudge' || obj.level === 'pointer' || obj.level === 'answer') &&
+        typeof obj.plan_id === 'string'
+    );
+}
+
+function isSocraticHintAction(obj: Record<string, unknown>): obj is SocraticHintUIAction & Record<string, unknown> {
+    return obj.kind === 'socratic_hint' && typeof obj.level === 'number' && typeof obj.reveal === 'boolean';
+}
+
+export function sortChatMessages(messages: ChatMessage[]): ChatMessage[] {
+    return [...messages].sort((a, b) => {
+        if (a.id !== b.id) {
+            return a.id - b.id;
+        }
+        return a.created_at.localeCompare(b.created_at);
+    });
+}
+
+export function planCoachEntriesFromChat(
+    messages: ChatMessage[],
+    planId?: string | null,
+): CoachRailPlanCoachEntry[] {
+    const sorted = sortChatMessages(messages);
+    const rows: CoachRailPlanCoachEntry[] = [];
+    for (const msg of sorted) {
+        const ui = parseUIActionsJson(msg.ui_actions_json);
+        if (!ui || !isPlanCoachAction(ui)) {
+            continue;
+        }
+        if (planId != null && ui.plan_id !== planId) {
+            continue;
+        }
+        rows.push({
+            source: 'chat',
+            id: msg.id,
+            plan_id: ui.plan_id,
+            level: ui.level,
+            content: msg.content,
+            fallback: msg.fallback,
+            fallback_reason: msg.fallback_reason,
+            created_at: msg.created_at,
+        });
+    }
+    return rows;
+}
+
+export function hintEntriesFromChat(messages: ChatMessage[]): CoachRailHintEntry[] {
+    const sorted = sortChatMessages(messages);
+    const rows: CoachRailHintEntry[] = [];
+    for (const msg of sorted) {
+        const ui = parseUIActionsJson(msg.ui_actions_json);
+        if (!ui || !isSocraticHintAction(ui)) {
+            continue;
+        }
+        rows.push({
+            source: 'chat',
+            id: msg.id,
+            level: ui.level,
+            reveal: ui.reveal,
+            content: msg.content,
+            fallback: msg.fallback,
+            fallback_reason: msg.fallback_reason,
+            created_at: msg.created_at,
+        });
+    }
+    return rows;
+}
+
+export function coachLevelLabel(level: PlanCoachLevel): string {
+    if (level === 'nudge') {
+        return 'Nudge';
+    }
+    if (level === 'pointer') {
+        return 'Pointer';
+    }
+    return 'Answer';
+}

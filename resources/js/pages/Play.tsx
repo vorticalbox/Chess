@@ -1,6 +1,8 @@
 import CapturedPieces from '@/components/play/CapturedPieces';
 import ChessBoard from '@/components/play/ChessBoard';
 import CoachFeed from '@/components/play/CoachFeed';
+import CoachRail from '@/components/play/CoachRail';
+import SocraticHintCard from '@/components/play/SocraticHintCard';
 import EvalBar from '@/components/play/EvalBar';
 import NewGameModal from '@/components/play/NewGameModal';
 import PlanModePanel from '@/components/play/PlanModePanel';
@@ -14,12 +16,14 @@ import TopMoveStrip from '@/components/play/TopMoveStrip';
 import { useBoardShortcuts } from '@/hooks/useBoardShortcuts';
 import { canEnterPlan, usePlanMode } from '@/hooks/usePlanMode';
 import { usePlaySession } from '@/hooks/usePlaySession';
+import { useSocraticHint } from '@/hooks/useSocraticHint';
+import { hintEntriesFromChat, planCoachEntriesFromChat } from '@/lib/coachChat';
 import { useShowMeReplay } from '@/hooks/useShowMeReplay';
 import { createAudioCuePlayer } from '@/lib/audioCues';
 import { defaultOrientation, type BoardOrientation } from '@/lib/boardCoords';
 import { materialForView } from '@/lib/playPreview';
 import type { PlayApiClient } from '@/lib/playApi';
-import type { LegalMoveOption, PlayStatus, SavedGameListItem } from '@/types/play';
+import type { LegalMoveOption, PlanCoachLevel, PlayStatus, SavedGameListItem } from '@/types/play';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type PlayPageProps = PlayStatus & { api?: PlayApiClient };
@@ -78,7 +82,27 @@ export default function Play(props: PlayPageProps) {
         api,
         generationRef,
         setOnGenerationChange,
+        refreshStatus,
     } = usePlaySession({ initial, api: apiOverride });
+
+    const {
+        hintLevel,
+        answerRevealed,
+        hintBusy,
+        hintDisabledBase,
+        requestHint,
+        revealAnswer,
+        resetHintProgress,
+    } = useSocraticHint({
+        fen: liveState.fen,
+        generation: liveState.generation,
+        model: liveState.model,
+        api,
+        onAfterHint: refreshStatus,
+        onError: (msg) => setError(msg),
+    });
+
+    const [planCoachBusy, setPlanCoachBusy] = useState(false);
 
     const {
         planMode,
@@ -106,9 +130,10 @@ export default function Play(props: PlayPageProps) {
     useEffect(() => {
         setOnGenerationChange(() => {
             invalidatePlan();
+            resetHintProgress();
         });
         return () => setOnGenerationChange(null);
-    }, [invalidatePlan, setOnGenerationChange]);
+    }, [invalidatePlan, resetHintProgress, setOnGenerationChange]);
 
     useEffect(() => {
         if (!showMeActive) {
@@ -184,6 +209,45 @@ export default function Play(props: PlayPageProps) {
         previewPly === null &&
         !planningActive &&
         !showMeActive;
+
+    const hintEntries = useMemo(() => hintEntriesFromChat(liveState.chat), [liveState.chat]);
+
+    const planCoachSteps = useMemo(
+        () => (planResult ? planCoachEntriesFromChat(liveState.chat, planResult.plan_id) : []),
+        [liveState.chat, planResult],
+    );
+
+    const hintControlDisabled =
+        planningActive ||
+        sessionBusy ||
+        hintBusy ||
+        planCoachBusy ||
+        !gameActive ||
+        hintDisabledBase;
+
+    const handlePlanCoach = useCallback(
+        async (level: PlanCoachLevel) => {
+            if (!planResult || planCoachBusy) {
+                return;
+            }
+            setPlanCoachBusy(true);
+            setError(null);
+            try {
+                await api.postPlanCoach(
+                    generationRef.current,
+                    planResult.plan_id,
+                    level,
+                    liveState.model,
+                );
+                await refreshStatus();
+            } catch (err) {
+                setError(err instanceof Error ? err.message : 'Plan coaching failed');
+            } finally {
+                setPlanCoachBusy(false);
+            }
+        },
+        [api, liveState.model, planCoachBusy, planResult, refreshStatus, setError],
+    );
 
     const orientation: BoardOrientation = useMemo(() => {
         if (flipOverride) {
@@ -428,7 +492,9 @@ export default function Play(props: PlayPageProps) {
                         busy={sessionBusy}
                         planEnabled={planButtonEnabled}
                         planningActive={planningActive}
+                        hintDisabled={hintControlDisabled}
                         onPlan={handleEnterPlan}
+                        onHint={() => void requestHint()}
                         onUndo={() => wrapLiveMutation(undo)}
                         onFlip={handleFlip}
                         onResign={() => wrapLiveMutation(resign)}
@@ -441,7 +507,55 @@ export default function Play(props: PlayPageProps) {
 
                 <section aria-label="Coach rail" className="min-h-[320px]" data-testid="coach-rail">
                     {planResult ? (
-                        <PlanVerdictCard result={planResult} onShowMe={() => startShowMeReplay()} />
+                        <PlanVerdictCard
+                            result={planResult}
+                            coachSteps={planCoachSteps}
+                            coachBusy={planCoachBusy}
+                            onShowMe={() => startShowMeReplay()}
+                            onCoachLevel={(level) => void handlePlanCoach(level)}
+                        />
+                    ) : null}
+                    <CoachRail
+                        chat={liveState.chat}
+                        excludePlanId={planResult?.plan_id}
+                        socraticActions={
+                            gameActive && !planningActive
+                                ? {
+                                      hintDisabled: hintControlDisabled,
+                                      revealDisabled:
+                                          sessionBusy || hintBusy || planCoachBusy || answerRevealed,
+                                      onRequestHint: () => void requestHint(),
+                                      onRevealAnswer: () => void revealAnswer(),
+                                  }
+                                : undefined
+                        }
+                    />
+                    {hintEntries.length === 0 && gameActive && !planningActive ? (
+                        <SocraticHintCard
+                            entry={{
+                                source: 'live',
+                                id: 'hint-shell',
+                                level: hintLevel,
+                                reveal: false,
+                                content:
+                                    hintLevel === 0
+                                        ? 'Ask for a Socratic hint about this position.'
+                                        : '',
+                                fallback: false,
+                                fallback_reason: '',
+                            }}
+                            showActions
+                            hintDisabled={hintControlDisabled}
+                            revealDisabled={
+                                sessionBusy ||
+                                hintBusy ||
+                                planCoachBusy ||
+                                answerRevealed ||
+                                hintLevel === 0
+                            }
+                            onRequestHint={() => void requestHint()}
+                            onRevealAnswer={() => void revealAnswer()}
+                        />
                     ) : null}
                     <CoachFeed cards={liveState.coaching_cards} />
                 </section>

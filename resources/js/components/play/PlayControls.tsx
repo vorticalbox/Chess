@@ -7,7 +7,9 @@ export type PlayControlsProps = {
     busy?: boolean;
     planEnabled?: boolean;
     planningActive?: boolean;
+    hintDisabled?: boolean;
     onPlan?: () => void;
+    onHint?: () => void;
     onUndo: () => void;
     onFlip: () => void;
     onResign: () => void;
@@ -24,7 +26,9 @@ export default function PlayControls({
     busy,
     planEnabled,
     planningActive,
+    hintDisabled,
     onPlan,
+    onHint,
     onUndo,
     onFlip,
     onResign,
@@ -42,6 +46,12 @@ export default function PlayControls({
                 label="Plan"
                 disabled={busy || !planEnabled || planningActive}
                 onClick={() => onPlan?.()}
+            />
+            <ControlButton
+                testId="control-hint"
+                label="Hint"
+                disabled={Boolean(hintDisabled)}
+                onClick={() => onHint?.()}
             />
             <ControlButton
                 testId="control-undo"
