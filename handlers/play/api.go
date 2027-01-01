@@ -154,6 +154,36 @@ func Draw(r *web.Request) *web.Response {
 	return web.JSON(res)
 }
 
+// PlanLegal returns legal moves on a planning-board copy.
+func PlanLegal(r *web.Request) *web.Response {
+	form, err := r.Validate[PlanLegalRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	moves := form.Moves
+	if moves == nil {
+		moves = []string{}
+	}
+	res, err := sessionFrom(r).PlanLegalMoves(r.Context(), form.Generation, moves)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
+// CheckPlan evaluates a hypothetical plan without mutating live play.
+func CheckPlan(r *web.Request) *web.Response {
+	form, err := r.Validate[PlanCheckRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, err := sessionFrom(r).CheckPlan(r.Context(), form.Generation, form.Moves, form.Note)
+	if err != nil {
+		return respondSessionErr(err)
+	}
+	return web.JSON(res)
+}
+
 // LoadGame switches the session to a saved game aggregate.
 func LoadGame(r *web.Request) *web.Response {
 	form, err := r.Validate[LoadGameRequest]()
@@ -182,6 +212,18 @@ func respondSessionErr(err error) *web.Response {
 	}
 	if errors.Is(err, coachsession.ErrNoActiveGame) {
 		return web.Abortf(http.StatusBadRequest, "no active game")
+	}
+	if errors.Is(err, coachsession.ErrNotHumanTurn) {
+		return web.Abortf(http.StatusBadRequest, "plan check is only allowed on your turn")
+	}
+	if errors.Is(err, coachsession.ErrInvalidPlanLength) {
+		return web.Abortf(http.StatusBadRequest, "plan must contain between 1 and 8 moves")
+	}
+	if errors.Is(err, coachsession.ErrPlanTooManyPlies) {
+		return web.Abortf(http.StatusBadRequest, "plan cannot exceed 8 moves")
+	}
+	if errors.Is(err, coachsession.ErrPlanGameAlreadyOver) {
+		return web.Abortf(http.StatusBadRequest, "plan cannot continue after the game is over")
 	}
 	return web.Fail(err)
 }

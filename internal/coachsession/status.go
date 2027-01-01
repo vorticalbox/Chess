@@ -82,6 +82,7 @@ func (s *ChessCoachSession) statusSnapshot(ctx context.Context) (Status, error) 
 		Chat:           cloneSlice(s.loaded.Chat),
 		UndoEnabled:    s.undoEnabled(),
 		CanOfferDraw:   s.canOfferDraw(),
+		CanPlan:        s.isActive() && isHumanTurn(pos, s.humanColor),
 		LastMove:       lastMove,
 		CheckSquare:    checkSquare,
 		LLMAPI:         s.runtime.LLMAPI,
