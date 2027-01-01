@@ -3,6 +3,7 @@ package plancoach
 import (
 	"log/slog"
 
+	"github.com/vorticalbox/chess/internal/coachllm"
 	"github.com/vorticalbox/chess/internal/plancheck"
 )
 
@@ -66,11 +67,13 @@ type PlanCoachFacts struct {
 type CoachOpts struct {
 	Model  string
 	Logger *slog.Logger
+	Tools  []coachllm.ToolDef
 }
 
 // CoachResult is the outcome of CoachPlan.
 type CoachResult struct {
 	Content        string
+	ToolCalls      []coachllm.ToolCall
 	Fallback       bool
 	FallbackReason string
 	Attempts       int

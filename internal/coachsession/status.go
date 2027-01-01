@@ -280,7 +280,7 @@ func (s *ChessCoachSession) mergeCoachCards() []CoachCard {
 			continue
 		}
 		switch coachUIActionKind(msg.UIActionsJSON) {
-		case "plan_coach", "socratic_hint", "plan_chat":
+		case "plan_coach", "socratic_hint", "plan_chat", "legacy_visual", "coach_visual":
 			continue
 		}
 		ply := msg.PlyIndex
