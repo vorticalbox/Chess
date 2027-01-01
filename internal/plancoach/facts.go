@@ -219,6 +219,24 @@ func bestMoveAnchorFEN(facts PlanCoachFacts, breakIdx int) string {
 	return facts.PlanFENs[0]
 }
 
+// BuildLiveBestMoveFacts fills only engine best-move fields at the live FEN.
+// Use for Socratic visual verification when no checked plan exists; omit from
+// LLM prompts when allowAnswer is false.
+func BuildLiveBestMoveFacts(ctx context.Context, analysis engine.AnalysisEngine, fen string) (PlanCoachFacts, error) {
+	if analysis == nil {
+		return PlanCoachFacts{}, fmt.Errorf("plancoach: analysis engine required")
+	}
+	fen = strings.TrimSpace(fen)
+	if fen == "" {
+		return PlanCoachFacts{}, fmt.Errorf("plancoach: fen required")
+	}
+	facts := PlanCoachFacts{}
+	if err := fillBestMove(ctx, analysis, fen, &facts); err != nil {
+		return PlanCoachFacts{}, err
+	}
+	return facts, nil
+}
+
 func fillBestMove(ctx context.Context, analysis engine.AnalysisEngine, fen string, facts *PlanCoachFacts) error {
 	pos, err := chess.ParseFEN(fen)
 	if err != nil {

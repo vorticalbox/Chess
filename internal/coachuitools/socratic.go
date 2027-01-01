@@ -50,12 +50,28 @@ func shouldDropAction(pos *chess.Position, action UIAction, ctx FilterContext) (
 
 func shouldDropPlanAction(pos *chess.Position, action UIAction, ctx FilterContext) (bool, string) {
 	facts := ctx.PlanFacts
+	mentioned := playerMentionedUCIs(pos, ctx.PlayerText)
+
+	switch a := action.(type) {
+	case OpenForkAction:
+		for _, seed := range a.SeedMoves {
+			if !seedMentioned(pos, seed, mentioned, ctx.PlayerText) {
+				return true, "open_fork seed not mentioned by player"
+			}
+			if facts != nil {
+				if planSeedLeak(*facts, mentioned, ctx.PlayerText, seed) {
+					return true, "open_fork seeds withheld best move"
+				}
+			}
+		}
+		return false, ""
+	}
+
 	if facts == nil {
 		return false, ""
 	}
-	disclosed := pointerDisclosedSquares(*facts)
-	mentioned := playerMentionedUCIs(pos, ctx.PlayerText)
 
+	disclosed := pointerDisclosedSquares(*facts)
 	switch a := action.(type) {
 	case HighlightSquaresAction:
 		for _, sq := range a.Squares {
@@ -72,15 +88,6 @@ func shouldDropPlanAction(pos *chess.Position, action UIAction, ctx FilterContex
 	case ShowLineAction:
 		if len(a.Moves) > 0 && planShowLineLeak(*facts, mentioned, ctx.PlayerText, a.Moves[0]) {
 			return true, "show_line starts with withheld best move"
-		}
-	case OpenForkAction:
-		for _, seed := range a.SeedMoves {
-			if !seedMentioned(pos, seed, mentioned, ctx.PlayerText) {
-				return true, "open_fork seed not mentioned by player"
-			}
-			if planSeedLeak(*facts, mentioned, ctx.PlayerText, seed) {
-				return true, "open_fork seeds withheld best move"
-			}
 		}
 	}
 	return false, ""

@@ -124,6 +124,35 @@ func swapCoachLLM(t *testing.T, client *laraveltest.Client, llm coachllm.CoachLL
 	svc.Session = sess
 }
 
+// c6Qxe5BestAnalysis forces Qxe5 as the top engine line on the c6 test position.
+type c6Qxe5BestAnalysis struct {
+	engine.AnalysisEngine
+}
+
+func (a *c6Qxe5BestAnalysis) TopMoves(ctx context.Context, pos *chess.Position, k int, nodes int) ([]engine.EngineLine, error) {
+	if pos != nil && strings.Contains(pos.FEN(), "2Q1P3/2P5") {
+		if k <= 0 {
+			k = 1
+		}
+		return []engine.EngineLine{{
+			PV:  []string{"d8e5"},
+			SAN: []string{"Qxe5"},
+		}}, nil
+	}
+	return a.AnalysisEngine.TopMoves(ctx, pos, k, nodes)
+}
+
+func swapAnalysisEngine(t *testing.T, client *laraveltest.Client, analysis engine.AnalysisEngine) {
+	t.Helper()
+	svc := services.From(client.Context())
+	svc.Analysis = analysis
+	sess, err := coachsession.NewChessCoachSession(analysis, svc.Opponent, svc.Store, svc.CoachLLM)
+	if err != nil {
+		t.Fatalf("session with custom analysis: %v", err)
+	}
+	svc.Session = sess
+}
+
 func seedMainlineHistory(t *testing.T, client *laraveltest.Client, startFEN string, history []string) {
 	t.Helper()
 	svc := services.From(client.Context())
