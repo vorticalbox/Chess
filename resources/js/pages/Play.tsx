@@ -268,7 +268,7 @@ export default function Play(props: PlayPageProps) {
     }, []);
 
     const runBranchMutation = useCallback(
-        async (call: (generation: number) => Promise<PlayStatus>) => {
+        async (call: (generation: number) => Promise<PlayStatus>): Promise<boolean> => {
             setForkBusy(true);
             setError(null);
             cancelShowMe();
@@ -280,12 +280,14 @@ export default function Play(props: PlayPageProps) {
                 await refreshStatus();
                 clearPreview();
                 closeMoveInspect();
+                return true;
             } catch (err) {
                 if (err instanceof PlayApiError && err.status === 400) {
                     setError('Session changed elsewhere — refresh the page.');
                 } else {
                     setError(err instanceof Error ? err.message : 'Branch request failed');
                 }
+                return false;
             } finally {
                 setForkBusy(false);
             }
@@ -725,9 +727,9 @@ export default function Play(props: PlayPageProps) {
                     onBackToLive={backToLiveFromInspect}
                     onForkFromHere={(label) => {
                         if (inspectPly === null) {
-                            return;
+                            return Promise.resolve(false);
                         }
-                        void runBranchMutation((generation) =>
+                        return runBranchMutation((generation) =>
                             api.postBranchFork(
                                 generation,
                                 inspectParentBranchId,
