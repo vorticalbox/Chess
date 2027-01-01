@@ -80,7 +80,10 @@ func TestUndoTrimsChatAndMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list chat: %v", err)
 	}
-	if len(msgs) != 0 {
+	for _, msg := range msgs {
+		if msg.Role == "divider" && msg.Content == positionDividerContent {
+			continue
+		}
 		t.Fatalf("chat not trimmed: %+v", msgs)
 	}
 	kind := coachstore.MetricKindMoveGrade

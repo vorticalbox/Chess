@@ -145,6 +145,40 @@ func assertPlyIndexes(t *testing.T, label string, msgs []ChatMessage, want []int
 	}
 }
 
+func TestDeletePlanBranchesAfterPlyTrimsFuturePliesOnBranch(t *testing.T) {
+	store := openMemoryStore(t)
+	ctx := testContext()
+	mustCreateGame(t, store, &Game{ID: "plan-trim", HumanColor: "white", LevelKey: "beginner"}, "")
+	branch := MainBranchID
+	for _, ply := range []int64{1, 2, 3, 4} {
+		if err := store.SavePlanBranch(ctx, &PlanBranch{
+			ID:       "plan-" + string(rune('a'+int(ply))),
+			GameID:   "plan-trim",
+			BranchID: branch,
+			PlyIndex: ply,
+			StartFEN: StandardStartFEN,
+		}); err != nil {
+			t.Fatalf("save plan ply %d: %v", ply, err)
+		}
+	}
+	if err := store.DeletePlanBranchesAfterPly(ctx, "plan-trim", branch, 2); err != nil {
+		t.Fatalf("DeletePlanBranchesAfterPly: %v", err)
+	}
+	plans, err := store.ListPlanBranches(ctx, "plan-trim", nil)
+	if err != nil {
+		t.Fatalf("list plans: %v", err)
+	}
+	var mainPlies []int64
+	for _, p := range plans {
+		if p.BranchID == branch {
+			mainPlies = append(mainPlies, p.PlyIndex)
+		}
+	}
+	if !slices.Equal(mainPlies, []int64{1, 2}) {
+		t.Fatalf("main branch plan plies got %v want [1 2]", mainPlies)
+	}
+}
+
 func assertMetricPlies(t *testing.T, label string, metrics []CoachingMetric, want []int64) {
 	t.Helper()
 	got := make([]int64, len(metrics))

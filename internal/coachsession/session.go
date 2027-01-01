@@ -46,7 +46,10 @@ type ChessCoachSession struct {
 
 	modelNames []string
 
-	planCache map[string]cachedPlanCheck
+	planCache      map[string]cachedPlanCheck
+	planCacheOrder []string
+
+	chatCtx chatContext
 
 	allowAnswer bool
 	hintCache   map[string]cachedHintEntry
@@ -182,6 +185,9 @@ func (s *ChessCoachSession) hydrate(ctx context.Context, loaded *coachstore.Load
 	s.humanColor = parseHumanColor(loaded.Game.HumanColor)
 	s.level = loaded.Game.LevelKey
 	s.humanMoveCount = countHumanPlies(history, s.humanColor, startFEN)
+	s.planCache = nil
+	s.planCacheOrder = nil
+	s.seedChatContextFromLoaded()
 	return nil
 }
 

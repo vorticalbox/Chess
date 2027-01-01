@@ -31,6 +31,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	api.Post("/plan/legal", play.PlanLegal)
 	api.Post("/plan/check", play.CheckPlan)
 	api.Post("/plan/coach", play.PlanCoach)
+	api.Post("/plan/chat", play.PlanChat)
 	api.Post("/hint", play.Hint)
 
 	route.Fallback(func(*web.Request) *web.Response {

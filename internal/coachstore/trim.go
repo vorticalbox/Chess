@@ -31,3 +31,15 @@ func (s *Store) DeleteCoachingMetricsAfterPly(ctx context.Context, gameID string
 		Delete(ctx)
 	return err
 }
+
+// DeletePlanBranchesAfterPly removes plan_branches rows for gameID on branchID
+// whose ply_index is strictly greater than ply.
+func (s *Store) DeletePlanBranchesAfterPly(ctx context.Context, gameID, branchID string, ply int64) error {
+	ctx = s.Context(ctx)
+	_, err := db.Table("plan_branches").
+		WhereEq("game_id", gameID).
+		WhereEq("branch_id", branchID).
+		WhereGt("ply_index", ply).
+		Delete(ctx)
+	return err
+}

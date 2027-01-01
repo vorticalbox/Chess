@@ -28,4 +28,6 @@ var (
 	ErrInvalidPlanCoachLevel = errors.New("invalid plan coach level")
 	// ErrInvalidHintLevel is returned when hint level is out of range.
 	ErrInvalidHintLevel = errors.New("invalid hint level")
+	// ErrMismatchedFEN is returned when a request FEN does not match the live board.
+	ErrMismatchedFEN = errors.New("fen mismatch")
 )
