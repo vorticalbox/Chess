@@ -182,7 +182,7 @@ func evaluatePlayerPly(
 	}
 
 	fromSq := mustDecode(afterPlayer, refutationPV[0]).From().String()
-	facts, err := punishingFacts(afterPlayer, refutationPV[0], wasLastToMovePtr(anchor, fromSq))
+	facts, err := punishingFacts(afterPlayer, refutationPV[0], wasLastToMovePtr(anchor, planMoves, ply.PlyIndex, fromSq))
 	if err == nil {
 		ply.PunishingFacts = facts
 	}

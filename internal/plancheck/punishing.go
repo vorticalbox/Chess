@@ -38,16 +38,26 @@ func punishingFacts(
 	return facts, nil
 }
 
-// wasLastToMovePtr is non-nil only when mainline history is present on anchor.
-func wasLastToMovePtr(anchor *chess.Game, fromSquare string) *bool {
-	if anchor == nil || len(anchor.Moves()) == 0 {
+// wasLastToMovePtr is nil only when neither mainline history nor a prior plan ply
+// identifies the last mover.
+func wasLastToMovePtr(anchor *chess.Game, planMoves []string, plyIndex int, fromSquare string) *bool {
+	var lastTo string
+	known := false
+	if plyIndex > 0 {
+		if to, ok := priorPlanPlyDestination(anchor, planMoves, plyIndex); ok {
+			lastTo = to
+			known = true
+		}
+	} else if anchor != nil && len(anchor.Moves()) > 0 {
+		if to, ok := gameLastMoveToSquare(anchor); ok {
+			lastTo = to
+			known = true
+		}
+	}
+	if !known {
 		return nil
 	}
-	to, ok := gameLastMoveToSquare(anchor)
-	if !ok {
-		return nil
-	}
-	v := to == fromSquare
+	v := lastTo == fromSquare
 	return &v
 }
 
