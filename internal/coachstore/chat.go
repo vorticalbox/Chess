@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
 
@@ -36,4 +37,30 @@ func (s *Store) ListChatMessages(ctx context.Context, gameID string) ([]ChatMess
 		WhereEq("game_id", gameID).
 		OrderBy("id").
 		Get(ctx)
+}
+
+// GameHasPersistedCoachContent reports whether gameID has any chat_messages or
+// plan_branches rows. Used when resetting an unmoved board so coach history
+// is not resurrected on resume.
+func (s *Store) GameHasPersistedCoachContent(ctx context.Context, gameID string) (bool, error) {
+	ctx = s.Context(ctx)
+	_, err := model.Query[ChatMessage]().
+		WhereEq("game_id", gameID).
+		First(ctx)
+	if err == nil {
+		return true, nil
+	}
+	if !db.IsNotFound(err) {
+		return false, err
+	}
+	_, err = model.Query[PlanBranch]().
+		WhereEq("game_id", gameID).
+		First(ctx)
+	if err == nil {
+		return true, nil
+	}
+	if db.IsNotFound(err) {
+		return false, nil
+	}
+	return false, err
 }

@@ -21,7 +21,15 @@ func (s *ChessCoachSession) NewGame(ctx context.Context, generation int64, color
 		return Status{}, err
 	}
 	if s.loaded != nil && s.isActive() && len(s.history) == 0 {
-		if err := s.resetEmptyGame(ctx, color, level); err != nil {
+		hasCoach, err := s.store.GameHasPersistedCoachContent(ctx, s.loaded.Game.ID)
+		if err != nil {
+			return Status{}, err
+		}
+		if hasCoach {
+			if err := s.insertNewGame(ctx, color, level); err != nil {
+				return Status{}, err
+			}
+		} else if err := s.resetEmptyGame(ctx, color, level); err != nil {
 			return Status{}, err
 		}
 	} else {
@@ -83,6 +91,13 @@ func (s *ChessCoachSession) resetEmptyGame(ctx context.Context, color, level str
 }
 
 func (s *ChessCoachSession) insertNewGame(ctx context.Context, color, level string) error {
+	if s.loaded != nil && s.isActive() && s.loaded.Game.ID != "" {
+		prev := s.loaded.Game
+		prev.Status = coachstore.GameStatusAbandoned
+		if err := s.store.SaveGame(ctx, &prev); err != nil {
+			return err
+		}
+	}
 	id, err := newGameID()
 	if err != nil {
 		return err
