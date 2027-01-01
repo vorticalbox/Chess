@@ -2,6 +2,7 @@ import type {
     DrawArrowsAction,
     HighlightSquaresAction,
     OpenForkAction,
+    ReplayFrame,
     ShowLineAction,
     UiAction,
 } from '@/types/play';
@@ -21,11 +22,49 @@ export function isUiAction(value: unknown): value is UiAction {
     );
 }
 
+function readFrameField(frame: Record<string, unknown>, lower: string, exported: string): string {
+    const value = frame[lower] ?? frame[exported];
+    return typeof value === 'string' ? value : '';
+}
+
+/** Accept live lowercase frames and older PascalCase persisted frames. */
+export function normalizeReplayFrame(raw: unknown): ReplayFrame | null {
+    if (!raw || typeof raw !== 'object') {
+        return null;
+    }
+    const frame = raw as Record<string, unknown>;
+    const fen = readFrameField(frame, 'fen', 'FEN');
+    if (!fen) {
+        return null;
+    }
+    return {
+        uci: readFrameField(frame, 'uci', 'UCI'),
+        san: readFrameField(frame, 'san', 'SAN'),
+        from: readFrameField(frame, 'from', 'From'),
+        to: readFrameField(frame, 'to', 'To'),
+        fen,
+        check_square: readFrameField(frame, 'check_square', 'CheckSquare'),
+    };
+}
+
+function normalizeUiAction(value: unknown): UiAction | null {
+    if (!isUiAction(value)) {
+        return null;
+    }
+    if (value.type !== 'show_line') {
+        return value;
+    }
+    const frames = Array.isArray(value.frames)
+        ? value.frames.map(normalizeReplayFrame).filter((frame): frame is ReplayFrame => frame !== null)
+        : [];
+    return { ...value, frames };
+}
+
 export function normalizeUiActions(raw: unknown): UiAction[] {
     if (!Array.isArray(raw)) {
         return [];
     }
-    return raw.filter(isUiAction);
+    return raw.map(normalizeUiAction).filter((action): action is UiAction => action !== null);
 }
 
 /** Mirrors server `coachUIActionKind` for rail routing hints in tests. */
