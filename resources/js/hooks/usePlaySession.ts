@@ -47,6 +47,8 @@ export function usePlaySession({ initial, api = createPlayApi(), onMovePlayed }:
     const generationRef = useRef(initial.generation);
     generationRef.current = liveState.generation;
 
+    const onStatusAppliedRef = useRef<(() => void) | null>(null);
+
     const applyStatus = useCallback((status: PlayStatus) => {
         if (!shouldAcceptStatus(generationRef.current, status.generation)) {
             return false;
@@ -54,6 +56,7 @@ export function usePlaySession({ initial, api = createPlayApi(), onMovePlayed }:
         generationRef.current = status.generation;
         setLiveState(status);
         setPreviewPly(null);
+        onStatusAppliedRef.current?.();
         return true;
     }, []);
 
@@ -243,5 +246,9 @@ export function usePlaySession({ initial, api = createPlayApi(), onMovePlayed }:
         loadGame,
         refreshStatus,
         api,
+        generationRef,
+        setOnStatusApplied: (fn: (() => void) | null) => {
+            onStatusAppliedRef.current = fn;
+        },
     };
 }

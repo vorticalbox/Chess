@@ -131,9 +131,74 @@ export type PreviewState = {
     label?: string;
 };
 
+export type ReplayFrame = {
+    uci: string;
+    san: string;
+    from: string;
+    to: string;
+    fen: string;
+    check_square: string;
+};
+
+export type PlanLegalResponse = {
+    fen: string;
+    turn: 'white' | 'black';
+    last_move?: { from: string; to: string; uci: string; san: string } | null;
+    check_square: string;
+    legal_moves: LegalMovesMap;
+    ply_count: number;
+    san_list: string[];
+    is_game_over: boolean;
+    termination: string;
+    material: MaterialSnapshot;
+};
+
+export type PlanPlyResult = {
+    ply_index: number;
+    uci: string;
+    san: string;
+    side: 'player' | 'opponent';
+    grade_code?: string;
+    grade_label?: string;
+    loss_cp?: number;
+    opp_class?: string;
+    refutation_uci?: string;
+    refutation_san?: string;
+    refutation_line_san: string[];
+    refutation_frames: ReplayFrame[];
+    net_material_change?: number;
+    punishing_facts?: Record<string, unknown>;
+    best_reply_uci?: string;
+    best_reply_san?: string;
+    best_reply_line_san: string[];
+    best_reply_frames: ReplayFrame[];
+    plan_vs_best?: string;
+};
+
+export type PlanCheckResponse = {
+    plan_id: string;
+    anchor_ply: number;
+    start_fen: string;
+    human_color: HumanColor;
+    note: string;
+    holds: boolean;
+    break_ply: number | null;
+    break_kind: string | null;
+    opponent_had_better: boolean;
+    summary: string;
+    plies: PlanPlyResult[];
+    move_verdicts: string[];
+    show_me: {
+        plan_frames: ReplayFrame[];
+        refutation_frames: ReplayFrame[];
+    };
+};
+
 export type PlayStatus = {
     fen: string;
     generation: number;
+    /** When present, true iff the human may open Plan mode on the live board. */
+    can_plan?: boolean;
     legal_moves: LegalMovesMap;
     history: HistoryFrame[];
     board_eval: BoardEval;

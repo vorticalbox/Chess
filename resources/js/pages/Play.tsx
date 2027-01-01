@@ -3,20 +3,42 @@ import ChessBoard from '@/components/play/ChessBoard';
 import CoachFeed from '@/components/play/CoachFeed';
 import EvalBar from '@/components/play/EvalBar';
 import NewGameModal from '@/components/play/NewGameModal';
+import PlanModePanel from '@/components/play/PlanModePanel';
+import PlanVerdictCard from '@/components/play/PlanVerdictCard';
+import PlanningBanner from '@/components/play/PlanningBanner';
 import PlayControls from '@/components/play/PlayControls';
 import PlayHeader from '@/components/play/PlayHeader';
 import PromotionPicker from '@/components/play/PromotionPicker';
 import SavedGamesDrawer from '@/components/play/SavedGamesDrawer';
 import TopMoveStrip from '@/components/play/TopMoveStrip';
 import { useBoardShortcuts } from '@/hooks/useBoardShortcuts';
+import { canEnterPlan, usePlanMode } from '@/hooks/usePlanMode';
 import { usePlaySession } from '@/hooks/usePlaySession';
+import { useShowMeReplay } from '@/hooks/useShowMeReplay';
 import { createAudioCuePlayer } from '@/lib/audioCues';
 import { defaultOrientation, type BoardOrientation } from '@/lib/boardCoords';
 import { materialForView } from '@/lib/playPreview';
+import type { PlayApiClient } from '@/lib/playApi';
 import type { LegalMoveOption, PlayStatus, SavedGameListItem } from '@/types/play';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-export default function Play(initial: PlayStatus) {
+export type PlayPageProps = PlayStatus & { api?: PlayApiClient };
+
+function findMoveDetails(
+    uci: string,
+    legal_moves: PlayStatus['legal_moves'],
+): { from: string; to: string } | null {
+    for (const [from, options] of Object.entries(legal_moves)) {
+        const hit = options.find((o) => o.uci === uci);
+        if (hit) {
+            return { from, to: hit.to };
+        }
+    }
+    return null;
+}
+
+export default function Play(props: PlayPageProps) {
+    const { api: apiOverride, ...initial } = props;
     const audioRef = useRef(createAudioCuePlayer());
     const [newGameOpen, setNewGameOpen] = useState(false);
     const [gamesOpen, setGamesOpen] = useState(false);
@@ -26,19 +48,21 @@ export default function Play(initial: PlayStatus) {
         from: string;
         to: string;
         options: LegalMoveOption[];
+        planMode: boolean;
     } | null>(null);
 
     const {
         liveState,
         previewPly,
         setPreviewPly,
-        previewState,
+        previewState: historyPreview,
         clearPreview,
         stepPreview,
         flipOverride,
         setFlipOverride,
-        busy,
+        busy: sessionBusy,
         error,
+        setError,
         evalVisible,
         setEvalVisible,
         audioMuted,
@@ -52,12 +76,73 @@ export default function Play(initial: PlayStatus) {
         changeModel,
         loadGame,
         api,
-    } = usePlaySession({ initial });
+        generationRef,
+        setOnStatusApplied,
+    } = usePlaySession({ initial, api: apiOverride });
+
+    const {
+        planMode,
+        planResult,
+        enterPlan,
+        cancelPlan,
+        setNote,
+        stepMove,
+        undoPlan,
+        submitDone,
+        invalidate: invalidatePlan,
+    } = usePlanMode({
+        api,
+        getLiveGeneration: () => generationRef.current,
+        startFen: liveState.fen,
+        onError: (msg) => setError(msg),
+    });
+
+    const { showMe, startShowMe, cancelShowMe } = useShowMeReplay();
+
+    useEffect(() => {
+        setOnStatusApplied(() => invalidatePlan());
+        return () => setOnStatusApplied(null);
+    }, [invalidatePlan, setOnStatusApplied]);
+
+    const planningActive = Boolean(planMode?.active);
+    const showMeActive = showMe.active;
+    const planBusy = Boolean(planMode?.busy);
 
     const livePly = Math.max(0, liveState.history.length - 1);
-    const displayMaterial = materialForView(liveState.material, liveState.history, previewPly);
     const gameActive = liveState.status === 'active';
-    const boardDisabled = busy || !gameActive || previewState !== null;
+
+    const displayMaterial = useMemo(() => {
+        if (planningActive && planMode) {
+            return planMode.material;
+        }
+        return materialForView(liveState.material, liveState.history, previewPly);
+    }, [planMode, liveState.material, liveState.history, previewPly, planningActive]);
+
+    const boardFen = planningActive && planMode ? planMode.fen : liveState.fen;
+    const boardLegal = planningActive && planMode ? planMode.legal_moves : liveState.legal_moves;
+    const boardCheck = planningActive && planMode ? planMode.check_square : liveState.check_square;
+    const boardLastMove =
+        planningActive && planMode ? planMode.last_move : liveState.last_move;
+
+    const showMePreview = showMeActive ? showMe.previewState : null;
+    const historyPreviewActive = historyPreview !== null && !showMeActive && !planningActive;
+
+    const boardDisabled =
+        sessionBusy ||
+        planBusy ||
+        (!gameActive && !planningActive) ||
+        (planningActive && (planBusy || Boolean(planMode?.stopReason))) ||
+        (historyPreviewActive && !planningActive) ||
+        showMeActive;
+
+    const planButtonEnabled =
+        gameActive &&
+        canEnterPlan(liveState) &&
+        !sessionBusy &&
+        !planBusy &&
+        previewPly === null &&
+        !planningActive &&
+        !showMeActive;
 
     const orientation: BoardOrientation = useMemo(() => {
         if (flipOverride) {
@@ -88,7 +173,7 @@ export default function Play(initial: PlayStatus) {
         });
     }, [liveState.human_color, setFlipOverride]);
 
-    const handleMove = useCallback(
+    const handleLiveMove = useCallback(
         (uci: string) => {
             setPromotion(null);
             submitMove(uci);
@@ -97,6 +182,52 @@ export default function Play(initial: PlayStatus) {
             }
         },
         [audioMuted, submitMove],
+    );
+
+    const handleBoardMove = useCallback(
+        (uci: string) => {
+            if (showMeActive) {
+                cancelShowMe();
+                return;
+            }
+            if (planningActive && planMode) {
+                const details = findMoveDetails(uci, planMode.legal_moves);
+                const from = promotion?.from ?? details?.from ?? uci.slice(0, 2);
+                const to = promotion?.to ?? details?.to ?? uci.slice(2, 4);
+                setPromotion(null);
+                stepMove(uci, from, to);
+                if (!audioMuted) {
+                    audioRef.current.play('move');
+                }
+                return;
+            }
+            handleLiveMove(uci);
+        },
+        [
+            audioMuted,
+            cancelShowMe,
+            handleLiveMove,
+            planMode,
+            planningActive,
+            promotion,
+            showMeActive,
+            stepMove,
+        ],
+    );
+
+    const handleEnterPlan = useCallback(() => {
+        clearPreview();
+        cancelShowMe();
+        enterPlan();
+    }, [cancelShowMe, clearPreview, enterPlan]);
+
+    const wrapLiveMutation = useCallback(
+        (fn: () => void) => {
+            invalidatePlan();
+            cancelShowMe();
+            fn();
+        },
+        [cancelShowMe, invalidatePlan],
     );
 
     const copyPgn = useCallback(async () => {
@@ -115,13 +246,45 @@ export default function Play(initial: PlayStatus) {
         URL.revokeObjectURL(url);
     }, [api, liveState.game.id]);
 
+    const handleUserInteraction = useCallback(() => {
+        if (showMeActive) {
+            cancelShowMe();
+        }
+    }, [cancelShowMe, showMeActive]);
+
     useBoardShortcuts(
         {
-            onPrev: () => stepPreview(-1),
-            onNext: () => stepPreview(1),
-            onHome: () => setPreviewPly(0),
-            onEnd: () => clearPreview(),
+            onPrev: () => {
+                if (showMeActive || planningActive) {
+                    return;
+                }
+                stepPreview(-1);
+            },
+            onNext: () => {
+                if (showMeActive || planningActive) {
+                    return;
+                }
+                stepPreview(1);
+            },
+            onHome: () => {
+                if (showMeActive || planningActive) {
+                    return;
+                }
+                setPreviewPly(0);
+            },
+            onEnd: () => {
+                if (showMeActive || planningActive) {
+                    return;
+                }
+                clearPreview();
+            },
             onEscape: () => {
+                if (planningActive) {
+                    cancelPlan();
+                }
+                if (showMeActive) {
+                    cancelShowMe();
+                }
                 clearPreview();
                 setPromotion(null);
                 setNewGameOpen(false);
@@ -131,11 +294,13 @@ export default function Play(initial: PlayStatus) {
         true,
     );
 
+    const combinedPreview = showMePreview ?? (historyPreviewActive ? historyPreview : null);
+
     return (
         <div className="min-h-screen bg-[var(--play-canvas,#0b1120)] text-slate-100">
             <PlayHeader
                 status={liveState}
-                busy={busy}
+                busy={sessionBusy || planBusy}
                 evalVisible={evalVisible}
                 audioMuted={audioMuted}
                 onLevelChange={changeLevel}
@@ -149,7 +314,11 @@ export default function Play(initial: PlayStatus) {
                 history={liveState.history}
                 activePly={previewPly ?? livePly}
                 livePly={livePly}
-                onSelectPly={(ply) => setPreviewPly(ply)}
+                onSelectPly={(ply) => {
+                    if (!planningActive && !showMeActive) {
+                        setPreviewPly(ply);
+                    }
+                }}
                 onBackToLive={clearPreview}
             />
 
@@ -160,46 +329,101 @@ export default function Play(initial: PlayStatus) {
             ) : null}
 
             <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-                <section aria-label="Board zone" className="flex flex-col gap-2">
-                    {previewState?.label ? (
+                <section
+                    aria-label="Board zone"
+                    className="flex flex-col gap-2"
+                    onPointerDown={() => {
+                        if (showMeActive) {
+                            cancelShowMe();
+                        }
+                    }}
+                >
+                    {planningActive ? (
+                        <PlanningBanner
+                            stopReason={planMode?.stopReason ?? null}
+                            termination={planMode?.termination}
+                        />
+                    ) : null}
+                    {historyPreview?.label && historyPreviewActive ? (
                         <p className="text-center text-xs text-sky-300" data-testid="preview-pill">
-                            {previewState.label} — Back to live
+                            {historyPreview.label} — Back to live
                         </p>
                     ) : null}
                     <CapturedPieces material={displayMaterial} humanColor={liveState.human_color} side="opponent" />
                     <div className="flex items-stretch justify-center gap-3">
                         <EvalBar boardEval={liveState.board_eval} visible={evalVisible} />
                         <ChessBoard
-                            fen={liveState.fen}
-                            legal_moves={previewState ? {} : liveState.legal_moves}
+                            fen={boardFen}
+                            legal_moves={combinedPreview ? {} : boardLegal}
                             human_color={liveState.human_color}
                             orientation={orientation}
-                            check_square={liveState.check_square}
-                            last_move={liveState.last_move}
-                            previewState={previewState}
+                            check_square={boardCheck}
+                            last_move={boardLastMove}
+                            previewState={combinedPreview}
                             disabled={boardDisabled}
                             size={520}
-                            onMove={handleMove}
-                            onPromotionRequired={(from, to, options) => setPromotion({ from, to, options })}
+                            onMove={handleBoardMove}
+                            onPromotionRequired={(from, to, options) =>
+                                setPromotion({ from, to, options, planMode: planningActive })
+                            }
                         />
                     </div>
                     <CapturedPieces material={displayMaterial} humanColor={liveState.human_color} side="player" />
-                    <PlayControls
-                        undoEnabled={liveState.undo_enabled}
-                        canOfferDraw={liveState.can_offer_draw}
-                        gameActive={gameActive}
-                        busy={busy}
-                        onUndo={undo}
-                        onFlip={handleFlip}
-                        onResign={resign}
-                        onDraw={draw}
-                        onNewGame={() => setNewGameOpen(true)}
-                        onCopyPgn={copyPgn}
-                        onDownloadPgn={downloadPgn}
-                    />
+                    {planningActive && planMode ? (
+                        <PlanModePanel
+                            note={planMode.note}
+                            plyCount={planMode.ply_count}
+                            busy={planMode.busy}
+                            onNoteChange={setNote}
+                            onUndo={undoPlan}
+                            onDone={submitDone}
+                            onCancel={cancelPlan}
+                        />
+                    ) : null}
+                    <div
+                        onPointerDown={(e) => {
+                            if (showMeActive) {
+                                e.stopPropagation();
+                                cancelShowMe();
+                            }
+                        }}
+                    >
+                        <PlayControls
+                            undoEnabled={liveState.undo_enabled}
+                            canOfferDraw={liveState.can_offer_draw}
+                            gameActive={gameActive}
+                            busy={sessionBusy || planBusy}
+                            planEnabled={planButtonEnabled}
+                            planningActive={planningActive}
+                            onPlan={handleEnterPlan}
+                            onUndo={() => wrapLiveMutation(undo)}
+                            onFlip={handleFlip}
+                            onResign={() => wrapLiveMutation(resign)}
+                            onDraw={draw}
+                            onNewGame={() => {
+                                handleUserInteraction();
+                                setNewGameOpen(true);
+                            }}
+                            onCopyPgn={copyPgn}
+                            onDownloadPgn={downloadPgn}
+                        />
+                    </div>
                 </section>
 
                 <section aria-label="Coach rail" className="min-h-[320px]">
+                    {planResult ? (
+                        <PlanVerdictCard
+                            result={planResult}
+                            onShowMe={(e) => {
+                                e?.stopPropagation?.();
+                                clearPreview();
+                                startShowMe(
+                                    planResult.show_me.plan_frames,
+                                    planResult.show_me.refutation_frames,
+                                );
+                            }}
+                        />
+                    ) : null}
                     <CoachFeed cards={liveState.coaching_cards} />
                 </section>
             </div>
@@ -209,7 +433,7 @@ export default function Play(initial: PlayStatus) {
                 from={promotion?.from ?? ''}
                 to={promotion?.to ?? ''}
                 options={promotion?.options ?? []}
-                onSelect={handleMove}
+                onSelect={handleBoardMove}
                 onCancel={() => setPromotion(null)}
             />
 
@@ -217,11 +441,13 @@ export default function Play(initial: PlayStatus) {
                 open={newGameOpen}
                 levels={liveState.levels}
                 defaultLevel={liveState.game.level_key}
-                busy={busy}
+                busy={sessionBusy}
                 onClose={() => setNewGameOpen(false)}
                 onConfirm={(color, level) => {
-                    newGame(color, level);
-                    setNewGameOpen(false);
+                    wrapLiveMutation(() => {
+                        newGame(color, level);
+                        setNewGameOpen(false);
+                    });
                 }}
             />
 
@@ -231,8 +457,10 @@ export default function Play(initial: PlayStatus) {
                 loading={gamesLoading}
                 onClose={() => setGamesOpen(false)}
                 onLoad={(id) => {
-                    loadGame(id);
-                    setGamesOpen(false);
+                    wrapLiveMutation(() => {
+                        loadGame(id);
+                        setGamesOpen(false);
+                    });
                 }}
             />
         </div>
