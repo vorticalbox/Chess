@@ -99,6 +99,37 @@ func TestSocraticOpenForkAllowsUserMentionedNa5OrBd3(t *testing.T) {
 	}
 }
 
+func TestSocraticNilPlanFactsOpenForkQxe5MentionGate(t *testing.T) {
+	t.Parallel()
+	pos, _ := chess.ParseFEN(c6FEN)
+	drop := coachuitools.OpenForkAction{
+		Type:      coachuitools.TypeOpenFork,
+		Label:     "Try best",
+		SeedMoves: []string{"Qxe5"},
+	}
+	out := coachuitools.FilterSocratic(pos, []coachuitools.UIAction{drop}, coachuitools.FilterContext{
+		Mode:       coachuitools.ModePlanChat,
+		PlanFacts:  nil,
+		PlayerText: "Why is c6 tempting here?",
+	})
+	if len(out) != 0 {
+		t.Fatalf("unmentioned Qxe5 seed should drop with nil plan facts, got %+v", out)
+	}
+	keep := coachuitools.OpenForkAction{
+		Type:      coachuitools.TypeOpenFork,
+		Label:     "Explore Qxe5",
+		SeedMoves: []string{"Qxe5"},
+	}
+	out = coachuitools.FilterSocratic(pos, []coachuitools.UIAction{keep}, coachuitools.FilterContext{
+		Mode:       coachuitools.ModePlanChat,
+		PlanFacts:  nil,
+		PlayerText: "What if I play Qxe5 instead?",
+	})
+	if len(out) != 1 {
+		t.Fatalf("mentioned Qxe5 seed should survive with nil plan facts, got %+v", out)
+	}
+}
+
 func TestSocraticOpenForkDropsUnmentionedHiddenBest(t *testing.T) {
 	t.Parallel()
 	pos, _ := chess.ParseFEN(c6FEN)

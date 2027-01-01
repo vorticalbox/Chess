@@ -155,7 +155,11 @@ func (s *ChessCoachSession) PlanChat(
 	if err != nil {
 		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, err)
 	}
-	chatContent, uiActions := finalizePlanChatContentAndVisuals(pos, chatRes.Content, chatRes.ToolCalls, chatInput, chatRes.AllowAnswer, logger)
+	visualFacts, err := planchat.VerifierFactsForVisuals(ctx, analysis, chatInput, chatRes.AllowAnswer)
+	if err != nil {
+		return s.abortPlanChatAfterUserPersist(ctx, userMsgID, fmt.Errorf("coachsession: plan chat visual facts: %w", err))
+	}
+	chatContent, uiActions := finalizePlanChatContentAndVisuals(pos, chatRes.Content, chatRes.ToolCalls, chatInput, chatRes.AllowAnswer, visualFacts, logger)
 	chatRes.Content = chatContent
 
 	uiJSON, err := marshalPlanChatUI(uiActions)

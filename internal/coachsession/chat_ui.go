@@ -95,14 +95,14 @@ func finalizePlanChatContentAndVisuals(
 	toolCalls []coachllm.ToolCall,
 	input planchat.ChatInput,
 	allowAnswer bool,
+	visualFacts *plancoach.PlanCoachFacts,
 	logger *slog.Logger,
 ) (string, []coachuitools.UIAction) {
-	facts := planchat.PlanFactsForVisuals(input)
-	visuals := resolveValidatedVisuals(pos, toolCalls, coachuitools.ModePlanChat, allowAnswer, facts, nil, planchat.PlayerMentionText(input.ChatTurns), logger)
+	visuals := resolveValidatedVisuals(pos, toolCalls, coachuitools.ModePlanChat, allowAnswer, visualFacts, nil, planchat.PlayerMentionText(input.ChatTurns), logger)
 	if strings.TrimSpace(content) == "" && len(visuals) > 0 {
 		content = displayedOnBoardProse
 	} else if len(visuals) == 0 {
-		visuals = deterministicPlanVisuals(facts)
+		visuals = deterministicPlanVisuals(visualFacts)
 	}
 	return content, visuals
 }
