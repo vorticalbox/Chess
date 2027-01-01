@@ -1,5 +1,6 @@
 import type {
     ChatMessage,
+    CoachChatEntry,
     CoachRailHintEntry,
     CoachRailPlanCoachEntry,
     PlanCoachLevel,
@@ -101,4 +102,50 @@ export function coachLevelLabel(level: PlanCoachLevel): string {
         return 'Pointer';
     }
     return 'Answer';
+}
+
+export function isDividerMessage(msg: ChatMessage): boolean {
+    return msg.role === 'divider';
+}
+
+function isPlanChatCoachMessage(msg: ChatMessage): boolean {
+    if (msg.role !== 'coach') {
+        return false;
+    }
+    const ui = parseUIActionsJson(msg.ui_actions_json);
+    return ui?.kind === 'plan_chat';
+}
+
+/** Chat log rows only — excludes plan_coach and socratic_hint coach messages. */
+export function planChatEntriesFromChat(messages: ChatMessage[]): CoachChatEntry[] {
+    const sorted = sortChatMessages(messages);
+    const rows: CoachChatEntry[] = [];
+    for (const msg of sorted) {
+        if (msg.role === 'user') {
+            rows.push({
+                kind: 'user',
+                id: msg.id,
+                content: msg.content,
+                fallback: false,
+                fallback_reason: '',
+            });
+        } else if (isDividerMessage(msg)) {
+            rows.push({
+                kind: 'divider',
+                id: msg.id,
+                content: msg.content,
+                fallback: false,
+                fallback_reason: '',
+            });
+        } else if (isPlanChatCoachMessage(msg)) {
+            rows.push({
+                kind: 'coach',
+                id: msg.id,
+                content: msg.content,
+                fallback: msg.fallback,
+                fallback_reason: msg.fallback_reason,
+            });
+        }
+    }
+    return rows;
 }

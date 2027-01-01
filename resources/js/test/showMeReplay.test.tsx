@@ -67,6 +67,7 @@ function verdictApi(): PlayApiClient {
         postPlanCheck: vi.fn(async () => check),
         postPlanCoach: vi.fn(),
         postHint: vi.fn(),
+        postPlanChat: vi.fn(),
     } as PlayApiClient;
 }
 

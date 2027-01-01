@@ -5,6 +5,7 @@ import type {
     MoveResponse,
     PlanCheckResponse,
     PlanCoachLevel,
+    PlanChatResponse,
     PlanCoachResponse,
     PlanLegalResponse,
     PlayStatus,
@@ -62,6 +63,13 @@ export type PlayApiClient = {
         generation: number,
         options: { level?: 1 | 2 | 3; revealAnswer?: boolean; model?: string },
     ) => Promise<HintResponse>;
+    postPlanChat: (
+        generation: number,
+        fen: string,
+        message: string,
+        model?: string,
+        revealAnswer?: boolean,
+    ) => Promise<PlanChatResponse>;
 };
 
 type FetchFn = typeof fetch;
@@ -163,6 +171,14 @@ export function createPlayApi(
                 model: options.model ?? '',
             });
         },
+        postPlanChat: (generation, fen, message, model, revealAnswer) =>
+            jsonPost<PlanChatResponse>('/api/plan/chat', {
+                generation,
+                fen,
+                message,
+                model: model ?? '',
+                reveal_answer: revealAnswer === true,
+            }),
     };
 }
 

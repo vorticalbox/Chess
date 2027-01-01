@@ -212,6 +212,26 @@ export type SocraticHintUIAction = {
     reveal: boolean;
 };
 
+export type PlanChatUIAction = {
+    kind: 'plan_chat';
+};
+
+export type PlanChatResponse = {
+    content: string;
+    fallback: boolean;
+    fallback_reason: string;
+    attempts: number;
+    allow_answer: boolean;
+};
+
+export type CoachChatEntry = {
+    kind: 'user' | 'coach' | 'divider';
+    id: number;
+    content: string;
+    fallback: boolean;
+    fallback_reason: string;
+};
+
 export type CoachRailPlanCoachEntry = {
     source: 'chat' | 'live';
     id: number | string;
