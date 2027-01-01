@@ -1,6 +1,7 @@
 import CapturedPieces from '@/components/play/CapturedPieces';
 import ChessBoard from '@/components/play/ChessBoard';
 import CoachFeed from '@/components/play/CoachFeed';
+import CoachChat from '@/components/play/CoachChat';
 import CoachRail from '@/components/play/CoachRail';
 import SocraticHintCard from '@/components/play/SocraticHintCard';
 import EvalBar from '@/components/play/EvalBar';
@@ -16,6 +17,7 @@ import TopMoveStrip from '@/components/play/TopMoveStrip';
 import { useBoardShortcuts } from '@/hooks/useBoardShortcuts';
 import { canEnterPlan, usePlanMode } from '@/hooks/usePlanMode';
 import { usePlaySession } from '@/hooks/usePlaySession';
+import { usePlanChat } from '@/hooks/usePlanChat';
 import { useSocraticHint } from '@/hooks/useSocraticHint';
 import { hintEntriesFromChat, planCoachEntriesFromChat } from '@/lib/coachChat';
 import { useShowMeReplay } from '@/hooks/useShowMeReplay';
@@ -103,6 +105,15 @@ export default function Play(props: PlayPageProps) {
     });
 
     const [planCoachBusy, setPlanCoachBusy] = useState(false);
+
+    const { chatBusy, sendMessage, askBestMove } = usePlanChat({
+        fen: liveState.fen,
+        generation: liveState.generation,
+        model: liveState.model,
+        api,
+        onAfterChat: refreshStatus,
+        onError: (msg) => setError(msg),
+    });
 
     const {
         planMode,
@@ -222,8 +233,12 @@ export default function Play(props: PlayPageProps) {
         sessionBusy ||
         hintBusy ||
         planCoachBusy ||
+        chatBusy ||
         !gameActive ||
         hintDisabledBase;
+
+    const planChatDisabled =
+        !gameActive || sessionBusy || planningActive || showMeActive || chatBusy;
 
     const handlePlanCoach = useCallback(
         async (level: PlanCoachLevel) => {
@@ -505,59 +520,86 @@ export default function Play(props: PlayPageProps) {
                     />
                 </section>
 
-                <section aria-label="Coach rail" className="min-h-[320px]" data-testid="coach-rail">
-                    {planResult ? (
-                        <PlanVerdictCard
-                            result={planResult}
-                            coachSteps={planCoachSteps}
-                            coachBusy={planCoachBusy}
-                            onShowMe={() => startShowMeReplay()}
-                            onCoachLevel={(level) => void handlePlanCoach(level)}
-                        />
-                    ) : null}
-                    <CoachRail
-                        chat={liveState.chat}
-                        excludePlanId={planResult?.plan_id}
-                        socraticActions={
-                            gameActive && !planningActive
-                                ? {
-                                      hintDisabled: hintControlDisabled,
-                                      revealDisabled:
-                                          sessionBusy || hintBusy || planCoachBusy || answerRevealed,
-                                      onRequestHint: () => void requestHint(),
-                                      onRevealAnswer: () => void revealAnswer(),
-                                  }
-                                : undefined
-                        }
-                    />
-                    {hintEntries.length === 0 && gameActive && !planningActive ? (
-                        <SocraticHintCard
-                            entry={{
-                                source: 'live',
-                                id: 'hint-shell',
-                                level: hintLevel,
-                                reveal: false,
-                                content:
-                                    hintLevel === 0
-                                        ? 'Ask for a Socratic hint about this position.'
-                                        : '',
-                                fallback: false,
-                                fallback_reason: '',
-                            }}
-                            showActions
-                            hintDisabled={hintControlDisabled}
-                            revealDisabled={
-                                sessionBusy ||
-                                hintBusy ||
-                                planCoachBusy ||
-                                answerRevealed ||
-                                hintLevel === 0
+                <section
+                    aria-label="Coach rail"
+                    className="flex min-h-[320px] max-h-[min(720px,calc(100vh-10rem))] flex-col"
+                    data-testid="coach-rail"
+                >
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                        {planResult ? (
+                            <PlanVerdictCard
+                                result={planResult}
+                                coachSteps={planCoachSteps}
+                                coachBusy={planCoachBusy}
+                                onShowMe={() => startShowMeReplay()}
+                                onCoachLevel={(level) => void handlePlanCoach(level)}
+                            />
+                        ) : null}
+                        <CoachRail
+                            chat={liveState.chat}
+                            excludePlanId={planResult?.plan_id}
+                            socraticActions={
+                                gameActive && !planningActive
+                                    ? {
+                                          hintDisabled: hintControlDisabled,
+                                          revealDisabled:
+                                              sessionBusy ||
+                                              hintBusy ||
+                                              planCoachBusy ||
+                                              chatBusy ||
+                                              answerRevealed,
+                                          onRequestHint: () => void requestHint(),
+                                          onRevealAnswer: () => void revealAnswer(),
+                                      }
+                                    : undefined
                             }
-                            onRequestHint={() => void requestHint()}
-                            onRevealAnswer={() => void revealAnswer()}
                         />
-                    ) : null}
-                    <CoachFeed cards={liveState.coaching_cards} />
+                        {hintEntries.length === 0 && gameActive && !planningActive ? (
+                            <SocraticHintCard
+                                entry={{
+                                    source: 'live',
+                                    id: 'hint-shell',
+                                    level: hintLevel,
+                                    reveal: false,
+                                    content:
+                                        hintLevel === 0
+                                            ? 'Ask for a Socratic hint about this position.'
+                                            : '',
+                                    fallback: false,
+                                    fallback_reason: '',
+                                }}
+                                showActions
+                                hintDisabled={hintControlDisabled}
+                                revealDisabled={
+                                    sessionBusy ||
+                                    hintBusy ||
+                                    planCoachBusy ||
+                                    chatBusy ||
+                                    answerRevealed ||
+                                    hintLevel === 0
+                                }
+                                onRequestHint={() => void requestHint()}
+                                onRevealAnswer={() => void revealAnswer()}
+                            />
+                        ) : null}
+                        <CoachFeed cards={liveState.coaching_cards} />
+                        <CoachChat
+                            chat={liveState.chat}
+                            busy={chatBusy}
+                            disabled={planChatDisabled}
+                            logOnly
+                            onSend={sendMessage}
+                            onAskBestMove={askBestMove}
+                        />
+                    </div>
+                    <CoachChat
+                        chat={liveState.chat}
+                        busy={chatBusy}
+                        disabled={planChatDisabled}
+                        composerOnly
+                        onSend={sendMessage}
+                        onAskBestMove={askBestMove}
+                    />
                 </section>
             </div>
 

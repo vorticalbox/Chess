@@ -124,4 +124,45 @@ describe('playApi', () => {
             model: 'model-b',
         });
     });
+
+    it('includes CSRF on postPlanChat', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            text: async () =>
+                JSON.stringify({
+                    content: 'Hi',
+                    fallback: false,
+                    fallback_reason: '',
+                    attempts: 1,
+                    allow_answer: false,
+                }),
+        })) as unknown as typeof fetch;
+
+        document.head.innerHTML = '<meta name="csrf-token" content="csrf-chat">';
+
+        const api = createPlayApi(fetchMock, () => readCsrfToken());
+        await api.postPlanChat(5, 'fen-x', 'Hello', 'model-z', true);
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/plan/chat',
+            expect.objectContaining({
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: expect.objectContaining({
+                    'X-CSRF-TOKEN': 'csrf-chat',
+                }),
+            }),
+        );
+
+        const body = JSON.parse(
+            String(vi.mocked(fetchMock).mock.calls.find((c) => c[0] === '/api/plan/chat')?.[1]?.body),
+        );
+        expect(body).toEqual({
+            generation: 5,
+            fen: 'fen-x',
+            message: 'Hello',
+            model: 'model-z',
+            reveal_answer: true,
+        });
+    });
 });
