@@ -113,7 +113,7 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 | `GET` | `/api/status` | Full play snapshot |
 | `GET` | `/api/games` | Saved games list |
 | `GET` | `/api/profile` | Learner profile summary + optional runtime fields |
-| `GET` | `/api/pgn` | PGN text export (mainline plus saved plan variations and leaf comments, Phase 7) |
+| `GET` | `/api/pgn` | PGN text export (mainline plus playable forks and saved plan variations, Phase 8) |
 | `POST` | `/api/new_game` | New game (White or Black + level) |
 | `POST` | `/api/model` | Switch coach LLM model |
 | `POST` | `/api/level` | Change active game difficulty preset |
@@ -128,6 +128,9 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 | `POST` | `/api/plan/coach` | Progressive plan coaching for a cached `plan_id` at `nudge`, `pointer`, or `answer`; session `generation` required |
 | `POST` | `/api/hint` | Socratic hint on the **live** FEN (`level` 1–3) or `reveal_answer` to show the best move; session `generation` required |
 | `POST` | `/api/plan/chat` | Multi-turn plan coaching chat on the live position (`generation`, `fen`, `message`, optional `model`, optional `reveal_answer`); does not mutate the board |
+| `POST` | `/api/branch/fork` | Create a playable sandbox fork (`generation`, required `parent_branch_id`, global `ply_index`, optional `label`, optional `seed_moves` as SAN or UCI) |
+| `POST` | `/api/branch/switch` | Switch the live board to `main` or an existing fork (`generation`, `branch_id`) |
+| `POST` | `/api/branch/delete` | Delete a sandbox fork and its descendants (`generation`, `branch_id`); cannot delete `main` |
 
 ### Play controls
 
@@ -145,11 +148,11 @@ Play JSON routes live on the **web** middleware group under `/api` (session + CS
 - **Plan** — on your turn, sketch a 1–8 ply line for both sides on a non-destructive planning board (see [Plan mode (Phase 5)](#plan-mode-phase-5)).
 - **Hint** — on the Play footer, request progressive Socratic hints on the live position (see [Plan coaching and Socratic hints (Phase 6)](#plan-coaching-and-socratic-hints-phase-6)); disabled while Plan mode is active.
 
-Past moves across the top support click-to-preview with a “Back to live” control (and saved-plan indicators from Phase 7; see below). The coach rail shows plan verdict and plan-coach steps, Socratic hint cards, merged move-grade commentary, and beside it a scrollable **plan chat** log — each with plain **fallback** badges when templates are used. Plan-coach and hint cards restore from `status.chat` on resume (distinct from ply-keyed `coaching_cards` and from plan-chat bubbles).
+Past moves across the top support click-to-preview with a “Back to live” control, saved-plan indicators from Phase 7, and playable-fork markers from Phase 8 (see below). The coach rail shows plan verdict and plan-coach steps, Socratic hint cards, merged move-grade commentary, and beside it a scrollable **plan chat** log — each with plain **fallback** badges when templates are used. Plan-coach and hint cards restore from `status.chat` on resume (distinct from ply-keyed `coaching_cards` and from plan-chat bubbles).
 
-### Header chrome (through Phase 7)
+### Header chrome (through Phase 8)
 
-The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 7 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, **Plan**, and **Hint** on the Play tab, plus a sticky plan-chat composer in the coach column. The Fork popover, Adaptive difficulty pill, and **Review Key Moments** land in later phases.
+The header shows **Play** (active) and **Learn** (visible and disabled until Phase 9). Through Phase 8 you also have the difficulty selector, Model, Games, Eval, Audio, settings gear, New Game, Undo, Flip, Resign, Draw, Copy/Download PGN, **Plan**, and **Hint** on the Play tab, plus a sticky plan-chat composer in the coach column and the Move & Fork popover. Adaptive difficulty and **Review Key Moments** land in later phases.
 
 ### CSRF on local HTTP
 
@@ -241,9 +244,60 @@ On the Top Move Strip, plies with saved plans show an amber marker. Opening a mo
 
 `POST /api/plan/chat` — body: `generation`, `fen`, `message`, optional `model`, optional `reveal_answer`. Response: `content`, `fallback`, `fallback_reason`, `attempts`, `allow_answer`. Cross-site POSTs without a valid CSRF token are rejected like other Play mutating routes (`credentials: "same-origin"` and `X-CSRF-TOKEN` from the page meta tag).
 
+## Playable move tree and coach visual tools (Phase 8)
+
+Phase 8 upgrades Play history into a SQLite-persisted playable move tree and gives the coach validated visual board tools. Go + Stockfish still own every chess fact. Visual tools never commit moves on the live game. `open_fork` only renders a **Try this fork** button; the board switches after an explicit click.
+
+### Forking from the Top Move Strip
+
+Clicking any move still previews that ply and now always opens the **Move & Fork** popover, including plies with no saved plans. **Fork from here** posts `POST /api/branch/fork` with the clicked pill’s `parent_branch_id` and global `ply_index`, an optional short label, and optional seed moves. Nested forks from an existing fork are allowed. A game keeps at most **20** non-main forks; the 21st request returns HTTP 400 with `at most 20 forks per game`.
+
+Plies that already have forks show a compact `⑂` count. Existing forks at that ply appear as clickable pills with a delete `×`. While a sandbox fork is active, the strip becomes a single-row breadcrumb: muted prefix `1..fork_ply`, the active fork chip/switcher, **Return to Mainline**, then post-fork moves. An indigo **SANDBOX FORK — NOT MAIN GAME** banner sits above the board.
+
+Undo inside a fork stops at `fork_ply` and never rewinds the mainline. Completing, resigning, or drawing a sandbox fork marks that fork finished (`sandbox_finished`) and does **not** change `games.status` / `result` / `termination` or `estimated_elo`. Further moves, undo, plan, hint, chat, resign, and draw on that finished sandbox return HTTP 409. **Return to Mainline** stays available and restores the unfinished mainline.
+
+Every fork, switch, and delete bumps `generation`, clears the in-memory chat window, and persists a divider distinct from `Position changed — new chat context`:
+
+- fork or switch onto a sandbox: `Switched to fork "<label>" — new chat context`
+- return to mainline: `Returned to mainline — new chat context`
+- delete: `Deleted fork "<label>" — new chat context` (plus `returned to mainline` when the deleted fork was active)
+
+Deleting a fork recursively removes descendant forks and their fork-anchored `plan_branches`. `main` cannot be deleted. Restart / `POST /api/games/load` restore the mainline and every fork from SQLite.
+
+`GET /api/pgn` now serializes the mainline together with playable forks and saved plans, including plans anchored inside a fork, as nested PGN variations with `{label}` comments.
+
+### Coach visual tools
+
+`CoachLLM.Chat()` now forwards the four visual tools through `go.laravel.com/ai` for `ollama`, `openai`, and `anthropic`. Anthropic extended thinking uses automatic tool choice and never sends forced `tool_choice`.
+
+| Tool | Caps | UI behavior |
+| --- | --- | --- |
+| `highlight_squares` | 4 squares | Auto-renders immediately |
+| `draw_arrows` | 3 arrows, `from != to` | Auto-renders immediately |
+| `show_line` | 8 legal plies | Auto-animates once on the preview board; step / **Replay on board** stay on the message |
+| `open_fork` | 4 SAN seed moves | Renders **Try this fork: \<label\>**; click posts `/api/branch/fork` |
+
+Go validates every tool on a cloned position before it reaches the UI. Illegal `show_line` sequences are dropped and logged. Socratic modes (`allow_answer=false`) strip arrows, highlights, lines, and unmentioned `open_fork` seeds that would reveal a hidden best move. Hint visuals also obey the Phase 6 ban on all top-3 destination squares and candidate origin squares, including occupied destinations such as `e5` when `Qxe5` is a top-3 candidate. Stripped visuals log `coach_ui_socratic_strip`.
+
+Persisted chat rows keep the existing `kind` / `level` / `plan_id` metadata and add a sibling `visual_actions` array. HTTP responses return the same objects as `ui_actions`. Legacy raw JSON arrays still parse as visuals and are not treated as move-coach cards.
+
+**Clear marks** in the board zone removes highlights and arrows without changing the live position. Marks also clear on move, branch switch, new reply, or generation change. `show_line` cancels on board pointerdown, Plan, Undo, or branch switch and returns to the live position.
+
+When no LLM is running, or a model returns no usable tools, plan chat, plan coach, and hint still attach deterministic threat marks and refutation frames from verified facts (for example `Ng4+` punished from `h3`). Those responses keep `fallback: true`, a concise `fallback_reason`, structured `LogFallback`, and the UI fallback badge.
+
+### Phase 8 API notes
+
+`POST /api/branch/fork` — body: `generation`, required `parent_branch_id`, `ply_index`, optional `label`, optional `seed_moves` (SAN or UCI; persisted as UCI). Success returns the full status snapshot.
+
+`POST /api/branch/switch` — body: `generation`, `branch_id`.
+
+`POST /api/branch/delete` — body: `generation`, `branch_id`.
+
+`POST /api/plan/chat`, `POST /api/plan/coach`, and `POST /api/hint` now also return `ui_actions`. Cross-site POSTs without a valid CSRF token are rejected like other Play mutating routes.
+
 ## LLM provider configuration
 
-Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Phase 6 adds non-streaming **plan coaching** and **Socratic hints** (each with Go verification, one retry, then templates). Phase 7 adds non-streaming **plan chat** with the same verification and fallback pattern. **Lessons** and other Phase 9+ conversational surfaces land later. Play (including Plan, plan coaching, hints, and plan chat) remains usable offline with no LLM server: missing provider or verification failure yields deterministic templates with `fallback: true` and `fallback_reason` in the JSON payload.
+Phase 2 ships the `internal/coachllm` adapter (`CoachLLM` over `go.laravel.com/ai`). Phase 4 uses it for grounded move commentary on Play. Phase 5 **Plan** check does not call the LLM. Phase 6 adds non-streaming **plan coaching** and **Socratic hints** (each with Go verification, one retry, then templates). Phase 7 adds non-streaming **plan chat** with the same verification and fallback pattern. Phase 8 adds cross-provider visual tool calling and still keeps Play usable offline: missing tools or a missing provider attach deterministic `ui_actions` with `fallback: true` and `fallback_reason`. **Lessons** and other Phase 9+ conversational surfaces land later.
 
 Copy values into `.env` (see `.env.example`). Supported `LLM_API` values are `ollama`, `openai`, and `anthropic`. Any other value is rejected at configuration load.
 
@@ -353,7 +407,7 @@ LLM_TIMEOUT=180
 
 ## Verification
 
-Phase sign-off (through Phase 7) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
+Phase sign-off (through Phase 8) is the five commands in `AGENTS.md`. Inertia Go tests do not need `public/build`.
 
 ```bash
 go vet ./...
